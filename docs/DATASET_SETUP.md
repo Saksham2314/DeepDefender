@@ -22,6 +22,17 @@ data/raw/agr_hi_dev.csv
 git-ignored (the CSVs are not committed) — see below for what to do if you
 clone this repo without them.
 
+## Additional datasets
+
+`Datasets/hinglish_external.csv` (25,518 real rows from TRAC-2, the TRAC-1
+gold test sets, HOT, Bohra et al., and two sarcasm corpora),
+`Datasets/hinglish_external_2.csv` (17,757 real CAG/OAG rows from ComMA,
+THAR, BullyExplain, Kumar et al. 2018 and a code-mixed aggression set),
+`Datasets/hinglish_synthetic.csv` (14,000 generated rows) and
+`Datasets/hinglish_synthetic_2.csv` (4,000 generated CAG/OAG rows) use the
+same format. Sources, label mapping, and how to rebuild them are in
+`docs/NEW_DATASETS.md`.
+
 ## File format (verified directly, not assumed)
 
 - **No header row.** Each row is positional: `id, text, label`.

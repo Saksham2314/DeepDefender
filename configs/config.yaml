@@ -21,6 +21,12 @@ data:
   raw_files:
     - "agr_hi_train.csv"
     - "agr_hi_dev.csv"
+    # Additional Hinglish data (see docs/NEW_DATASETS.md). Not enabled yet:
+    # uncomment to train on them, then re-run `python -m src.dataset --prepare`.
+    # - "hinglish_external.csv"     # 25,518 real human-annotated rows (TRAC-2, HOT, ...)
+    # - "hinglish_synthetic.csv"    # 14,000 artificial rows
+    # - "hinglish_external_2.csv"   # 17,757 real CAG/OAG rows (ComMA, THAR, BullyExplain, ...)
+    # - "hinglish_synthetic_2.csv"  #  4,000 artificial CAG/OAG rows
   # TRAC-1 files have NO header row; columns are positional.
   columns: ["id", "text", "label"]
   processed_dir: "data/processed"
