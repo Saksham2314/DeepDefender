@@ -1,0 +1,12 @@
+# Upload only what the web app (apps/web) needs to build: the workspace
+# manifests, apps/web and packages/*. Everything else (datasets, models,
+# the API and its .env, the extension) stays local.
+/*
+!package.json
+!package-lock.json
+!apps
+apps/*
+!apps/web
+apps/web/.next
+apps/web/.env*
+!packages

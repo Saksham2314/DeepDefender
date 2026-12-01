@@ -9,6 +9,18 @@ cp .env.example apps/api/.env      # set ANTHROPIC_API_KEY, JWT_SECRET (and DATA
 npm run dev                        # migrates, then runs API :8080 + web :3000
 ```
 
+## Live deployment: Vercel (web + API) and Neon
+
+| | Vercel project | URL | Root |
+|---|---|---|---|
+| Web | `codemix-deepdefender` | https://codemix-deepdefender.vercel.app | `apps/web` (deployed from the repo root; `.vercelignore` uploads only the workspace manifests, `apps/web`, `packages/`) |
+| API | `codemix-deepdefender-api` | https://codemix-deepdefender-api.vercel.app | `apps/api` (framework preset **FastAPI**, region `sin1` next to the Neon database in `ap-southeast-1`) |
+
+* The web project's `CDD_API_ORIGIN` points at the API; browsers only ever talk to the web origin (`/api/v1` is proxied), so the refresh cookie stays first-party.
+* The API's build step (`apps/api/vercel_build.py`) runs `alembic upgrade head` against Neon's direct endpoint (`DATABASE_URL_UNPOOLED`, set by the Neon integration) before every deploy.
+* API production variables: `CDD_ENV=production`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEADERS=true`, `CORS_ORIGINS`, `WEB_BASE_URL`, plus the Neon integration's `DATABASE_URL*`. In production the API refuses to start without a real `JWT_SECRET` or with SQLite.
+* Redeploy: `cd apps/api && npx vercel deploy --prod` (API) and `npx vercel deploy --prod` from the repo root (web).
+
 ## Database: Neon (serverless PostgreSQL)
 
 1. Create a project at https://neon.tech (free tier is enough) and a database (default `neondb`).

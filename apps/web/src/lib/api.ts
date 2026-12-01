@@ -40,6 +40,12 @@ async function parseError(res: Response): Promise<ApiError> {
 
 /** Exchange the httpOnly refresh cookie for a new access token. */
 export function refreshSession(): Promise<boolean> {
+  // The API sets a non-secret `cdd_session` marker next to the httpOnly
+  // refresh cookie; without it there is nothing to refresh.
+  if (!refreshing && typeof document !== "undefined" && !/(?:^|;\s*)cdd_session=/.test(document.cookie)) {
+    accessToken = null;
+    return Promise.resolve(false);
+  }
   if (!refreshing) {
     refreshing = (async () => {
       try {
@@ -62,6 +68,14 @@ export function refreshSession(): Promise<boolean> {
 }
 
 export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+  if (!accessToken && !path.startsWith("/auth/")) {
+    // After a full page load the access token is gone: restore it first
+    // (sharing any refresh already in flight) instead of sending a request
+    // that is certain to be rejected.
+    if (!(await refreshSession())) {
+      throw new ApiError(401, "not_authenticated", "Please sign in.");
+    }
+  }
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);

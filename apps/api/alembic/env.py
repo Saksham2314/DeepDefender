@@ -15,7 +15,12 @@ from app.core.config import get_settings
 from app.db.models import Base
 
 config = context.config
-_url = os.environ.get("MIGRATION_DATABASE_URL") or get_settings().database_url
+# DATABASE_URL_UNPOOLED is the direct endpoint Vercel's Neon integration sets.
+_url = (os.environ.get("MIGRATION_DATABASE_URL") or os.environ.get("DATABASE_URL_UNPOOLED")
+        or get_settings().database_url)
+for _prefix in ("postgres://", "postgresql://"):
+    if _url.startswith(_prefix):
+        _url = "postgresql+psycopg://" + _url[len(_prefix):]
 config.set_main_option("sqlalchemy.url", _url.replace("%", "%%"))
 
 if config.config_file_name is not None:

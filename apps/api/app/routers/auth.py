@@ -33,6 +33,9 @@ logger = logging.getLogger("cdd.auth")
 
 COOKIE = "cdd_rt"
 COOKIE_PATH = "/api/v1/auth"
+# Non-secret marker readable by the web app: "a refresh cookie exists", so
+# signed-out visitors don't fire a refresh request that can only fail.
+SESSION_HINT = "cdd_session"
 
 
 def _now() -> datetime:
@@ -69,10 +72,13 @@ def _set_cookie(resp: Response, token: str) -> None:
     s = get_settings()
     resp.set_cookie(COOKIE, token, max_age=s.refresh_token_days * 86400, httponly=True,
                     secure=s.cookie_secure, samesite="strict", path=COOKIE_PATH)
+    resp.set_cookie(SESSION_HINT, "1", max_age=s.refresh_token_days * 86400, httponly=False,
+                    secure=s.cookie_secure, samesite="strict", path="/")
 
 
 def _clear_cookie(resp: Response) -> None:
     resp.delete_cookie(COOKIE, path=COOKIE_PATH)
+    resp.delete_cookie(SESSION_HINT, path="/")
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -108,8 +114,10 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
 @router.post("/refresh", response_model=TokenPair)
 def refresh(request: Request, response: Response, body: RefreshRequest | None = None, db: Session = Depends(get_db)):
     s = get_settings()
-    ratelimit.enforce("refresh", ratelimit.client_ip(request), s.rate_limit_auth_per_min * 6)
     token = (body.refresh_token if body else None) or request.cookies.get(COOKIE)
+    # Limit per session, not per IP: behind a proxy many users can share one IP.
+    identity = hash_refresh_token(token)[:24] if token else ratelimit.client_ip(request)
+    ratelimit.enforce("refresh", identity, s.rate_limit_auth_per_min * 6)
     if not token:
         raise ApiError(401, "refresh_missing", "No refresh token provided.")
     row = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(token)))

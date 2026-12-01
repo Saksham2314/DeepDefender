@@ -7,10 +7,18 @@ import time
 from fastapi import Request
 
 from app.core.cache import store
+from app.core.config import get_settings
 from app.core.errors import ApiError
 
 
 def client_ip(request: Request) -> str:
+    if get_settings().trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
+        real = request.headers.get("x-real-ip", "").strip()
+        if real:
+            return real
     return request.client.host if request.client else "unknown"
 
 

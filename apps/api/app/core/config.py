@@ -10,7 +10,7 @@ import os
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     # --- rate limits (requests per minute) ----------------------------------
     rate_limit_auth_per_min: int = Field(10, alias="RATE_LIMIT_AUTH_PER_MIN")
     rate_limit_detect_per_min: int = Field(60, alias="RATE_LIMIT_DETECT_PER_MIN")
+    # Behind a platform proxy that overwrites X-Forwarded-For (Vercel, Render,
+    # Fly), take the client IP from it. Never enable when clients reach the
+    # API directly: they could then pick their own rate-limit identity.
+    trust_proxy_headers: bool = Field(False, alias="TRUST_PROXY_HEADERS")
 
     @field_validator("database_url", mode="after")
     @classmethod
@@ -86,6 +90,18 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
+
+    @model_validator(mode="after")
+    def _production_guard(self):
+        # Refuse to start a production deployment with settings that would
+        # silently break it (sessions signed with a public key, data on an
+        # ephemeral serverless disk).
+        if self.environment == "production":
+            if len(self.jwt_secret) < 32 or "dev-only" in self.jwt_secret:
+                raise ValueError("JWT_SECRET must be set to 32+ random characters in production")
+            if self.is_sqlite:
+                raise ValueError("DATABASE_URL must point to PostgreSQL (e.g. Neon) in production")
+        return self
 
     @property
     def is_sqlite(self) -> bool:

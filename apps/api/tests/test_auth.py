@@ -58,13 +58,17 @@ def test_web_login_uses_httponly_cookie(client):
     r = client.post("/api/v1/auth/login", json={"email": "w@example.com", "password": "correct-horse-battery", "client": "web"})
     assert r.status_code == 200
     assert r.json()["refresh_token"] is None
-    set_cookie = r.headers["set-cookie"].lower()
-    assert "cdd_rt=" in set_cookie and "httponly" in set_cookie and "samesite=strict" in set_cookie
+    cookies = {c.split("=", 1)[0]: c.lower() for c in r.headers.get_list("set-cookie")}
+    assert "httponly" in cookies["cdd_rt"] and "samesite=strict" in cookies["cdd_rt"]
+    # The session marker is readable by JS and carries no secret.
+    assert cookies["cdd_session"].startswith("cdd_session=1;") and "httponly" not in cookies["cdd_session"]
     client.cookies.set("cdd_rt", r.cookies.get("cdd_rt"), path="/api/v1/auth")
     r2 = client.post("/api/v1/auth/refresh")
     assert r2.status_code == 200 and r2.json()["access_token"]
     r3 = client.post("/api/v1/auth/logout")
     assert r3.status_code == 204
+    cleared = " ".join(r3.headers.get_list("set-cookie"))
+    assert "cdd_rt=" in cleared and "cdd_session=" in cleared
 
 
 def test_me_requires_valid_token(client, auth):
@@ -126,3 +130,44 @@ def test_password_reset_email_full_flow(client, monkeypatch):
     assert r.status_code == 400  # single use
     r = client.post("/api/v1/auth/login", json={"email": "reset@example.com", "password": "a-brand-new-password"})
     assert r.status_code == 200
+
+
+def test_production_refuses_unsafe_settings():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    pg = "postgresql://u:p@host/db"
+    with pytest.raises(ValidationError, match="JWT_SECRET"):
+        Settings(_env_file=None, CDD_ENV="production", JWT_SECRET="dev-only-change-me-dev-only-change-me", DATABASE_URL=pg)
+    with pytest.raises(ValidationError, match="PostgreSQL"):
+        Settings(_env_file=None, CDD_ENV="production", JWT_SECRET="x" * 48, DATABASE_URL="sqlite:///x.db")
+    ok = Settings(_env_file=None, CDD_ENV="production", JWT_SECRET="x" * 48, DATABASE_URL=pg)
+    assert ok.database_url.startswith("postgresql+psycopg://")
+
+
+def test_client_ip_uses_forwarded_header_only_when_trusted(monkeypatch):
+    from starlette.requests import Request
+
+    from app.core import ratelimit
+    from app.core.config import Settings
+
+    req = Request({"type": "http", "headers": [(b"x-forwarded-for", b"203.0.113.7, 10.0.0.1")],
+                   "client": ("10.0.0.1", 1234)})
+    monkeypatch.setattr(ratelimit, "get_settings", lambda: Settings(_env_file=None))
+    assert ratelimit.client_ip(req) == "10.0.0.1"
+    monkeypatch.setattr(ratelimit, "get_settings", lambda: Settings(_env_file=None, TRUST_PROXY_HEADERS="true"))
+    assert ratelimit.client_ip(req) == "203.0.113.7"
+
+
+def test_refresh_rate_limit_is_per_session_not_per_ip(client):
+    # Many web users behind one proxy IP must not exhaust a shared refresh budget.
+    from app.core.config import get_settings
+
+    limit = get_settings().rate_limit_auth_per_min * 6
+    for _ in range(limit + 5):
+        r = client.post("/api/v1/auth/refresh", json={"refresh_token": "bogus-token"})
+        assert r.status_code in (401, 429)
+    r = client.post("/api/v1/auth/refresh", json={"refresh_token": "another-bogus-token"})
+    assert r.status_code == 401

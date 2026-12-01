@@ -62,3 +62,10 @@ apps/extension/vendor/
 .env.*
 !.env.example
 apps/extension/dist-e2e/
+
+# Vercel CLI project links
+.vercel/
+
+.vercel
+.env*
+!.env.example
