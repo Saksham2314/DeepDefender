@@ -1,0 +1,210 @@
+// End-to-end test: the built extension in real Chrome against the real API
+// (with a test-only keyword engine; see apps/api/tests/e2e_server.py).
+//
+//   npm run build --workspace apps/extension
+//   node apps/extension/tests/e2e/extension.e2e.mjs [--shots <dir>]
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import puppeteer from "puppeteer-core";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const extRoot = resolve(here, "../..");
+const repo = resolve(extRoot, "../..");
+const API = "http://127.0.0.1:8081";
+const PAGE_PORT = 8099;
+const shotsDir = process.argv.includes("--shots") ? process.argv[process.argv.indexOf("--shots") + 1] : null;
+const CHROME = process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = async (name, fn) => {
+  try {
+    await fn();
+    results.push(["PASS", name]);
+  } catch (e) {
+    results.push(["FAIL", name, e.message.split("\n")[0]]);
+  }
+};
+
+// 1) test build: optional capture permission pre-granted so OCR needs no prompt
+const e2eDist = join(extRoot, "dist-e2e");
+rmSync(e2eDist, { recursive: true, force: true });
+cpSync(join(extRoot, "dist"), e2eDist, { recursive: true });
+const manifest = JSON.parse(readFileSync(join(e2eDist, "manifest.json"), "utf8"));
+manifest.host_permissions = [...manifest.host_permissions, "<all_urls>"];
+writeFileSync(join(e2eDist, "manifest.json"), JSON.stringify(manifest, null, 2));
+
+// 2) API (test engine) + test page
+const py = join(repo, "apps/api/.venv/Scripts/python.exe");
+const apiProc = spawn(py, ["tests/e2e_server.py", "--port", "8081"], { cwd: join(repo, "apps/api"), stdio: "inherit" });
+const page = readFileSync(join(here, "fixture.html"), "utf8");
+const server = http.createServer((_, res) => res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(page)).listen(PAGE_PORT);
+
+async function waitFor(url, tries = 60) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await sleep(500);
+  }
+  throw new Error(`timeout waiting for ${url}`);
+}
+
+const j = (body) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+let browser;
+try {
+  await waitFor(`${API}/api/v1/health`);
+  const email = `e2e${Date.now()}@example.com`;
+  const password = "correct-horse-battery";
+  assert.equal((await fetch(`${API}/api/v1/auth/register`, j({ email, password }))).status, 201);
+  const { access_token } = await (await fetch(`${API}/api/v1/auth/login`, j({ email, password, client: "extension" }))).json();
+  const auth = { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json" };
+  await fetch(`${API}/api/v1/settings`, { method: "PATCH", headers: auth, body: JSON.stringify({ ocr_enabled: true, guardian_voice_enabled: false }) });
+
+  browser = await puppeteer.launch({
+    executablePath: CHROME,
+    headless: true,
+    pipe: true,
+    enableExtensions: true,
+    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1280,900"],
+  });
+  const extId = await browser.installExtension(e2eDist);
+  const swTarget = await browser.waitForTarget((t) => t.type() === "service_worker" && t.url().includes(extId));
+  const sw = await swTarget.worker();
+  if (process.env.CDD_E2E_DEBUG) {
+    sw.on("console", (m) => console.log(`[sw] ${m.type()}: ${m.text()}`));
+    browser.on("targetcreated", async (t) => {
+      if (!t.url().includes("offscreen")) return;
+      const p = (await t.page()) ?? (await t.asPage?.());
+      p?.on("console", (m) => console.log(`[offscreen] ${m.type()}: ${m.text()}`));
+      p?.on("pageerror", (e) => console.log(`[offscreen] pageerror: ${e.message}`));
+    });
+  }
+  await sw.evaluate((api) => chrome.storage.local.set({ apiBase: api }), API);
+
+  // 3) sign in through the real popup
+  const popup = await browser.newPage();
+  await popup.goto(`chrome-extension://${extId}/popup/popup.html`);
+  await popup.waitForSelector("#login:not([hidden])");
+  await popup.type("input[name=email]", email);
+  await popup.type("input[name=password]", password);
+  await popup.click("#login-btn");
+  await popup.waitForSelector("#app:not([hidden])", { timeout: 15000 });
+  await check("popup sign-in shows the signed-in view", async () => {
+    assert.match(await popup.$eval("#who", (n) => n.textContent), /Signed in as/);
+  });
+  if (shotsDir) await popup.screenshot({ path: join(shotsDir, "ext_popup.png") });
+  await popup.close();
+
+  // 4) protected page
+  const tab = await browser.newPage();
+  await tab.setViewport({ width: 1280, height: 900 });
+  if (process.env.CDD_E2E_DEBUG) tab.on("console", (m) => /CDD/.test(m.text()) && console.log(`[page] ${m.text()}`));
+  await tab.goto(`http://127.0.0.1:${PAGE_PORT}/`, { waitUntil: "load" });
+
+  await check("guardian overlay appears without blocking the page", async () => {
+    await tab.waitForFunction(() => document.querySelector("html > div[data-cdd-ui]"), { timeout: 8000 });
+    const pe = await tab.$eval("html > div[data-cdd-ui]", (n) => getComputedStyle(n).pointerEvents);
+    assert.equal(pe, "none");
+  });
+  await sleep(1400);
+  if (shotsDir) await tab.screenshot({ path: join(shotsDir, "ext_guardian.png") });
+
+  await check("OAG: only the abusive word is wrapped (Roman script)", async () => {
+    await tab.waitForSelector("#oag .cdd-oag", { timeout: 15000 });
+    const wraps = await tab.$$eval("#oag .cdd-oag", (ns) => ns.map((n) => n.textContent));
+    assert.deepEqual(wraps, ["chutiya"]);
+  });
+  await check("OAG: Devanagari + emoji offsets land on the exact word", async () => {
+    await tab.waitForSelector("#deva .cdd-oag", { timeout: 10000 });
+    assert.deepEqual(await tab.$$eval("#deva .cdd-oag", (ns) => ns.map((n) => n.textContent)), ["chutiya"]);
+  });
+  await check("CAG: translucent treatment on the ambiguous phrase", async () => {
+    await tab.waitForSelector("#cag .cdd-cag", { timeout: 10000 });
+    assert.equal(await tab.$eval("#cag .cdd-cag", (n) => n.textContent), "nobel prize de do");
+  });
+  await check("NAG: untouched", async () => {
+    assert.equal(await tab.$$eval("#nag [data-cdd-wrap], #nag .cdd-chip", (ns) => ns.length), 0);
+  });
+  await check("glitch settles into stable blackout", async () => {
+    await tab.waitForFunction(() => document.querySelector("#oag .cdd-oag")?.dataset.cddSettled === "true", { timeout: 3000 });
+    assert.equal(await tab.$eval("#oag .cdd-oag", (n) => getComputedStyle(n).color), "rgba(0, 0, 0, 0)");
+  });
+  await check("text is preserved in place (layout kept, reversible)", async () => {
+    const t = await tab.$eval("#oag", (n) => [...n.childNodes].filter((c) => !c.classList?.contains("cdd-chip")).map((c) => c.textContent).join(""));
+    assert.equal(t, "Abe chup kar, tu ekdum chutiya hai aur tera dost bhi.");
+  });
+  await check("private fields are never read: password, inputs, contenteditable", async () => {
+    assert.equal(await tab.$eval("#pw", (n) => n.value), "chutiya123");
+    assert.equal(await tab.$$eval("#ce [data-cdd-wrap]", (ns) => ns.length), 0);
+  });
+  await check("dynamic content is picked up (MutationObserver)", async () => {
+    await tab.waitForSelector("#dyn .cdd-oag", { timeout: 12000 });
+    assert.equal(await tab.$eval("#dyn .cdd-oag", (n) => n.textContent), "madarchod");
+  });
+  await check("reveal control toggles OAG visibility", async () => {
+    await tab.click("#oag .cdd-chip");
+    assert.equal(await tab.$eval("#oag .cdd-oag", (n) => n.dataset.cddRevealed), "true");
+    await tab.click("#oag .cdd-chip");
+    assert.equal(await tab.$eval("#oag .cdd-oag", (n) => n.dataset.cddRevealed ?? null), null);
+  });
+  await check("guardian overlay removes itself", async () => {
+    await tab.waitForFunction(() => !document.querySelector("html > div[data-cdd-ui]"), { timeout: 8000 });
+  });
+  if (shotsDir) await tab.screenshot({ path: join(shotsDir, "ext_page.png") });
+
+  await check("OCR fallback masks the abusive word inside the image", async () => {
+    await tab.waitForFunction(
+      () => {
+        const img = document.querySelector("#meme").getBoundingClientRect();
+        return [...document.querySelectorAll("div.cdd-oag[data-cdd-ui]")].some((o) => {
+          const r = o.getBoundingClientRect();
+          return r.width > 4 && r.left >= img.left - 2 && r.right <= img.right + 2 && r.top >= img.top - 2 && r.bottom <= img.bottom + 2;
+        });
+      },
+      { timeout: 60000 },
+    );
+  });
+  await check("OCR overlay is an opaque redaction once settled", async () => {
+    await sleep(700);
+    const st = await tab.$eval("div.cdd-oag[data-cdd-ui]", (o) => {
+      const cs = getComputedStyle(o);
+      return { bg: cs.backgroundColor, opacity: cs.opacity, settled: o.dataset.cddSettled ?? null, mode: o.dataset.cddMode, anim: cs.animationName };
+    });
+    assert.deepEqual(st, { bg: "rgb(5, 7, 12)", opacity: "1", settled: "true", mode: "glitch", anim: "none" });
+  });
+  await check("OCR overlay follows the image on scroll (no stale coordinates)", async () => {
+    const before = await tab.$eval("div.cdd-oag[data-cdd-ui]", (o) => o.getBoundingClientRect().top - document.querySelector("#meme").getBoundingClientRect().top);
+    await tab.evaluate(() => window.scrollBy(0, 120));
+    await sleep(300);
+    const after = await tab.$eval("div.cdd-oag[data-cdd-ui]", (o) => o.getBoundingClientRect().top - document.querySelector("#meme").getBoundingClientRect().top);
+    assert.ok(Math.abs(before - after) < 1.5, `offset drifted ${before} -> ${after}`);
+  });
+  if (shotsDir) await tab.screenshot({ path: join(shotsDir, "ext_ocr.png") });
+
+  await sleep(6000); // let the 5s counter report flush
+  await check("server recorded the session with real counts (no page text)", async () => {
+    const hist = await (await fetch(`${API}/api/v1/history`, { headers: auth })).json();
+    const s = hist.items.find((x) => x.website === "127.0.0.1");
+    assert.ok(s, "session missing");
+    assert.ok(s.counts.oag >= 3, `oag=${s.counts.oag}`);
+    assert.ok(s.counts.cag >= 1, `cag=${s.counts.cag}`);
+    assert.ok(s.oag_concealed >= 3, `concealed=${s.oag_concealed}`);
+    assert.equal(s.ocr_used, true);
+  });
+} finally {
+  await browser?.close();
+  server.close();
+  apiProc.kill();
+  rmSync(e2eDist, { recursive: true, force: true });
+}
+
+for (const [status, name, why] of results) console.log(`${status === "PASS" ? "✔" : "✖"} ${name}${why ? `  -> ${why}` : ""}`);
+const failed = results.filter((r) => r[0] === "FAIL").length;
+console.log(`\n${results.length - failed}/${results.length} passed`);
+process.exit(failed ? 1 : 0);

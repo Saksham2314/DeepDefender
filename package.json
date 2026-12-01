@@ -1,0 +1,24 @@
+{
+  "name": "codemix-deepdefender",
+  "private": true,
+  "description": "CodeMix DeepDefender (CDD) monorepo: web platform, API, browser extension.",
+  "workspaces": [
+    "apps/web",
+    "apps/extension",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "npm run dev --workspace apps/web",
+    "build:web": "npm run build --workspace apps/web",
+    "lint:web": "npm run lint --workspace apps/web",
+    "build:extension": "npm run build --workspace apps/extension",
+    "test:extension": "npm test --workspace apps/extension",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:api": "node scripts/api.mjs -m pytest -q",
+    "eval:claude": "node scripts/api.mjs scripts/eval_claude.py"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

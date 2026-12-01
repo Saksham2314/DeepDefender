@@ -1,0 +1,104 @@
+"""Runtime configuration, read from environment variables / apps/api/.env.
+
+Secrets (ANTHROPIC_API_KEY, JWT_SECRET) live ONLY here, server-side. They
+are never sent to the web frontend or the browser extension.
+"""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from typing import Annotated
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    environment: str = Field("development", alias="CDD_ENV")
+
+    # --- persistence -------------------------------------------------------
+    # PostgreSQL in docker-compose / production; SQLite is allowed for local
+    # development and tests only.
+    database_url: str = Field("sqlite:///./cdd_dev.db", alias="DATABASE_URL")
+    redis_url: str | None = Field(None, alias="REDIS_URL")
+
+    # --- auth --------------------------------------------------------------
+    jwt_secret: str = Field("dev-only-change-me-dev-only-change-me", alias="JWT_SECRET")
+    access_token_minutes: int = Field(15, alias="ACCESS_TOKEN_MINUTES")
+    refresh_token_days: int = Field(30, alias="REFRESH_TOKEN_DAYS")
+    cookie_secure: bool = Field(False, alias="COOKIE_SECURE")
+
+    # --- CORS --------------------------------------------------------------
+    # The web app normally reaches the API through its own /api/v1 proxy
+    # (same origin). Extension origins are matched by regex below.
+    # Comma-separated in the environment (NoDecode: not JSON).
+    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:3000"], alias="CORS_ORIGINS")
+    cors_origin_regex: str = Field(r"^chrome-extension://[a-p]{32}$", alias="CORS_ORIGIN_REGEX")
+
+    # --- Claude Intelligence ------------------------------------------------
+    anthropic_api_key: str | None = Field(None, alias="ANTHROPIC_API_KEY")
+    anthropic_model: str = Field("claude-opus-5-5", alias="ANTHROPIC_MODEL")
+    anthropic_effort: str = Field("low", alias="ANTHROPIC_EFFORT")
+    # "default" = server-side refusal fallback chosen by Anthropic; "off" disables.
+    anthropic_fallbacks: str = Field("default", alias="ANTHROPIC_FALLBACKS")
+    anthropic_timeout_s: float = Field(45.0, alias="ANTHROPIC_TIMEOUT_S")
+
+    # --- detection ---------------------------------------------------------
+    max_text_chars: int = Field(5000, alias="DETECTION_MAX_TEXT_CHARS")
+    max_batch_items: int = Field(40, alias="DETECTION_MAX_BATCH_ITEMS")
+    max_batch_chars: int = Field(20000, alias="DETECTION_MAX_BATCH_CHARS")
+    # Short-lived result cache keyed by a hash of the text. 0 disables.
+    detection_cache_ttl_s: int = Field(600, alias="DETECTION_CACHE_TTL_S")
+
+    # --- email (password reset); any SMTP provider ----------------------------
+    smtp_host: str | None = Field(None, alias="SMTP_HOST")
+    smtp_port: int = Field(587, alias="SMTP_PORT")
+    smtp_user: str | None = Field(None, alias="SMTP_USER")
+    smtp_password: str | None = Field(None, alias="SMTP_PASSWORD")
+    smtp_from: str = Field("CodeMix DeepDefender <no-reply@localhost>", alias="SMTP_FROM")
+    smtp_starttls: bool = Field(True, alias="SMTP_STARTTLS")
+    web_base_url: str = Field("http://localhost:3000", alias="WEB_BASE_URL")
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host)
+
+    # --- rate limits (requests per minute) ----------------------------------
+    rate_limit_auth_per_min: int = Field(10, alias="RATE_LIMIT_AUTH_PER_MIN")
+    rate_limit_detect_per_min: int = Field(60, alias="RATE_LIMIT_DETECT_PER_MIN")
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _psycopg3_driver(cls, v: str) -> str:
+        # Neon (and most hosts) hand out postgres:// or postgresql:// URLs;
+        # use the installed psycopg 3 driver for them.
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix):]
+        return v
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, v):
+        if isinstance(v, str):
+            return [o.strip() for o in v.split(",") if o.strip()]
+        return v
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+    @property
+    def claude_configured(self) -> bool:
+        return bool(self.anthropic_api_key and self.anthropic_api_key.strip())
+
+
+@lru_cache
+def get_settings() -> Settings:
+    # CDD_ENV_FILE="" disables .env loading (the test suite uses this so it can
+    # never pick up real secrets such as ANTHROPIC_API_KEY).
+    env_file = os.environ.get("CDD_ENV_FILE", ".env") or None
+    return Settings(_env_file=env_file)

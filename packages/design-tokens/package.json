@@ -1,0 +1,16 @@
+{
+  "name": "@cdd/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "types": "index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./tokens.css": "./tokens.css",
+    "./tokens.json": "./tokens.json",
+    "./treatments.css": "./treatments.css",
+    "./guardian": "./guardian.js",
+    "./guardian.css": "./guardian.css"
+  },
+  "type": "module"
+}

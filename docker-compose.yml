@@ -1,0 +1,51 @@
+# CodeMix DeepDefender local stack: PostgreSQL + Redis + API (+ web).
+#   cp .env.example .env   # then put your real ANTHROPIC_API_KEY in .env
+#   docker compose up --build
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cdd
+      POSTGRES_USER: cdd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cdd-local-only}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cdd -d cdd"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: ../../infrastructure/docker/api.Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://cdd:${POSTGRES_PASSWORD:-cdd-local-only}@postgres:5432/cdd
+      REDIS_URL: redis://redis:6379/0
+    ports: ["8080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        CDD_API_ORIGIN: http://api:8080
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:

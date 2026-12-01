@@ -1,0 +1,30 @@
+/* CDD design tokens as CSS custom properties. Mirrors tokens.json. */
+:root {
+  --cdd-bg-primary: #080b12;
+  --cdd-bg-secondary: #111827;
+  --cdd-bg-elevated: #172033;
+
+  --cdd-accent-primary: #3b82f6;
+  --cdd-accent-secondary: #38bdf8;
+  --cdd-accent-purple: #a78bfa;
+
+  --cdd-threat: #ef4444;
+  --cdd-warning: #f59e0b;
+  --cdd-success: #22c55e;
+
+  --cdd-text-primary: #f9fafb;
+  --cdd-text-secondary: #9ca3af;
+
+  --cdd-guardian-eyes: #f5c451;
+  --cdd-guardian-eyes-core: #ffe9a8;
+
+  --cdd-line-subtle: rgba(148, 163, 184, 0.12);
+  --cdd-line-strong: rgba(148, 163, 184, 0.24);
+
+  --cdd-font-heading: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --cdd-font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --cdd-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --cdd-glitch-ms: 480ms;
+  --cdd-ease-cinematic: cubic-bezier(0.16, 1, 0.3, 1);
+}

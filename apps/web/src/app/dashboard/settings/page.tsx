@@ -1,0 +1,120 @@
+"use client";
+
+import type { MaskingMode, UserSettings, UserSettingsPatch } from "@cdd/shared-types";
+import { Check, Settings } from "lucide-react";
+import { useState } from "react";
+import { PageHeader } from "@/components/dashboard/PageHeader";
+import { MaskedSpan } from "@/components/treatments/Masked";
+import { Button, ErrorNote, Panel, Skeleton, Toggle } from "@/components/ui/primitives";
+import { ApiError, cdd } from "@/lib/api";
+import { useApi } from "@/lib/useApi";
+
+export default function SettingsPage() {
+  const s = useApi(() => cdd.settings(), []);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [domain, setDomain] = useState("");
+
+  async function update(patch: UserSettingsPatch, key = Object.keys(patch)[0]) {
+    if (!s.data) return;
+    const prev = s.data;
+    s.setData({ ...prev, ...patch } as UserSettings); // optimistic
+    setSaving(key);
+    setError(null);
+    try {
+      s.setData(await cdd.updateSettings(patch));
+      setSaved(true);
+      window.setTimeout(() => setSaved(false), 1600);
+    } catch (e) {
+      s.setData(prev);
+      setError(e instanceof ApiError ? e : new ApiError(0, "unknown", String(e)));
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  const d = s.data;
+  return (
+    <>
+      <PageHeader
+        title="Settings"
+        description="Your visual preferences change how content is shown, never how it is classified."
+        icon={<Settings className="h-3.5 w-3.5" />}
+        action={saved ? <span className="flex items-center gap-1.5 text-sm text-safe"><Check className="h-4 w-4" /> Saved</span> : null}
+      />
+      {error && <ErrorNote message={error.message} code={error.code} />}
+      {s.loading && !d ? (
+        <Skeleton className="h-96" />
+      ) : d ? (
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Panel title="Protection">
+            <div className="divide-y divide-line">
+              <Toggle checked={d.protection_enabled} onChange={(v) => update({ protection_enabled: v })} label="Protection enabled" description="Master switch for the extension on all devices." />
+              <Toggle checked={d.allow_reveal} onChange={(v) => update({ allow_reveal: v })} label="Allow reveal" description="Show a reveal control on concealed content." />
+              <Toggle checked={d.remember_cag_dismissals} onChange={(v) => update({ remember_cag_dismissals: v })} label="Remember CAG dismissals" description="Dismissed CAG treatments stay dismissed for the browser session." />
+              <Toggle checked={d.ocr_enabled} onChange={(v) => update({ ocr_enabled: v })} label="OCR fallback" description="Also read text inside images and canvases, locally in your browser." />
+            </div>
+          </Panel>
+
+          <Panel title="OAG concealment style">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="OAG masking mode">
+              {(["glitch", "blackout", "blur"] as MaskingMode[]).map((m) => (
+                <button key={m} role="radio" aria-checked={d.oag_masking_mode === m} onClick={() => update({ oag_masking_mode: m })}
+                  className={`rounded-[4px] border p-4 text-left transition ${d.oag_masking_mode === m ? "border-cyan/60 bg-pulse/10" : "border-line hover:border-line-strong"}`}>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink">{m}</p>
+                  <p className="mt-3 text-sm">tu <MaskedSpan kind="OAG" text="chutiya" mode={m} replayKey={d.oag_masking_mode === m ? 1 : 0} /> hai</p>
+                </button>
+              ))}
+            </div>
+            <p className="label-mono mt-6 mb-2">CAG treatment</p>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="CAG treatment">
+              {([["translucent", "Translucent (default)"], ["indicator_only", "Indicator only"]] as const).map(([v, label]) => (
+                <button key={v} role="radio" aria-checked={d.cag_treatment === v} onClick={() => update({ cag_treatment: v })}
+                  className={`rounded-[4px] border px-4 py-3 text-left text-sm transition ${d.cag_treatment === v ? "border-cyan/60 bg-pulse/10 text-ink" : "border-line text-mist hover:border-line-strong"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Panel>
+
+          <Panel title="Guardian">
+            <div className="divide-y divide-line">
+              <Toggle checked={d.guardian_enabled} onChange={(v) => update({ guardian_enabled: v })} label="Guardian activation" description="Show the hooded guardian when protection starts on a page." />
+              <Toggle checked={d.guardian_voice_enabled} onChange={(v) => update({ guardian_voice_enabled: v })} disabled={!d.guardian_enabled} label="Spoken tagline" description="The guardian speaks the tagline (captions always shown)." />
+              <Toggle checked={d.reduced_motion} onChange={(v) => update({ reduced_motion: v })} label="Reduced motion" description="No glitch or activation animation; treatments apply instantly." />
+            </div>
+          </Panel>
+
+          <Panel title="Privacy">
+            <Toggle checked={d.store_history} onChange={(v) => update({ store_history: v })} label="Keep per-event history" description="Store per-detection metadata (class, timing, length). Session totals are always kept. Page text is never stored." />
+            <p className="label-mono mt-4 mb-2">Websites never protected</p>
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (domain.trim()) update({ excluded_domains: [...d.excluded_domains, domain.trim()] }, "excluded_domains");
+                setDomain("");
+              }}
+            >
+              <label htmlFor="exclude" className="sr-only">Domain to exclude</label>
+              <input id="exclude" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="bank.example"
+                className="flex-1 rounded-[4px] border border-line-strong bg-void/70 px-3 py-2 text-sm outline-none focus:border-cyan/70" />
+              <Button type="submit" variant="ghost" loading={saving === "excluded_domains"}>Add</Button>
+            </form>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {d.excluded_domains.map((x) => (
+                <li key={x}>
+                  <button onClick={() => update({ excluded_domains: d.excluded_domains.filter((y) => y !== x) }, "excluded_domains")}
+                    className="rounded-[3px] border border-line-strong px-2.5 py-1 font-mono text-[11px] text-mist hover:border-threat/60 hover:text-threat" aria-label={`Remove ${x}`}>
+                    {x} ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+      ) : null}
+    </>
+  );
+}

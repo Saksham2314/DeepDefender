@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CodeMix DeepDefender</title>
+    <link rel="stylesheet" href="../styles/tokens.css" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="top">
+      <img class="eyes" src="../assets/guardian.svg" alt="" />
+      <div>
+        <p class="brand">CodeMix <span>DeepDefender</span></p>
+        <p class="mono" id="engine">Claude Intelligence</p>
+      </div>
+    </header>
+
+    <main>
+      <p class="state" id="loading">Connecting…</p>
+
+      <!-- signed out -->
+      <form id="login" hidden>
+        <p class="lede">Sign in with your CDD account to protect this browser.</p>
+        <label>Email<input name="email" type="email" autocomplete="email" required /></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
+        <p class="error" id="login-error" role="alert" hidden></p>
+        <button type="submit" class="primary" id="login-btn">Sign in</button>
+        <p class="hint">No account? <a id="register-link" href="#">Create one</a></p>
+      </form>
+
+      <!-- signed in -->
+      <section id="app" hidden>
+        <div class="site">
+          <p class="mono">This page</p>
+          <p id="site-name">—</p>
+          <div class="counts" id="counts" aria-live="polite">
+            <div><b id="c-oag">0</b><span class="oag">OAG</span></div>
+            <div><b id="c-concealed">0</b><span>concealed</span></div>
+            <div><b id="c-cag">0</b><span class="cag">CAG</span></div>
+            <div><b id="c-nag">0</b><span class="nag">NAG</span></div>
+          </div>
+        </div>
+
+        <ul class="toggles">
+          <li><label><span>Protection</span><input type="checkbox" id="t-protection" /></label></li>
+          <li><label><span>Guardian voice</span><input type="checkbox" id="t-voice" /></label></li>
+          <li><label><span>OCR for images</span><input type="checkbox" id="t-ocr" /></label></li>
+        </ul>
+        <p class="error" id="app-error" role="alert" hidden></p>
+
+        <div class="row">
+          <a class="ghost" id="open-dashboard" href="#">Command center</a>
+          <button class="ghost" id="logout" type="button">Sign out</button>
+        </div>
+        <p class="hint" id="who"></p>
+      </section>
+
+      <details class="advanced">
+        <summary>Advanced</summary>
+        <form id="api-form">
+          <label>API URL<input name="apiBase" id="api-base" placeholder="http://localhost:8080" /></label>
+          <label>Web URL<input name="webBase" id="web-base" placeholder="http://localhost:3000" /></label>
+          <button type="submit" class="ghost">Save</button>
+        </form>
+      </details>
+    </main>
+    <script src="popup.js" type="module"></script>
+  </body>
+</html>

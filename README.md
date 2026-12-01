@@ -1,6 +1,58 @@
-# DeepDefender
+# CodeMix DeepDefender (CDD)
+
+> *The internet is unfiltered, but your experience doesn't have to be.*
+
+An AI protection layer for Hindi-English code-mixed content: a cinematic web
+platform, a FastAPI backend with Claude-powered three-class detection
+(NAG / CAG / OAG), and a Chrome extension that conceals abusive words in
+place, with a hooded Guardian who announces protection.
+
+| App | Path | Run (dev) |
+|---|---|---|
+| API | `apps/api` | see below, http://localhost:8080 (`/docs`) |
+| Web | `apps/web` | `npm run dev:web`, http://localhost:3000 |
+| Extension | `apps/extension` | `npm run build:extension`, then load `apps/extension/dist` unpacked |
+
+### Quick start (no Docker)
+
+```bash
+npm install                                    # web + extension + packages
+cd apps/api && python -m venv .venv && .venv/Scripts/pip install -r requirements.txt && cd ../..
+cp .env.example apps/api/.env                  # set ANTHROPIC_API_KEY + JWT_SECRET
+npm run dev                                    # migrates, then API :8080 + web :3000
+```
+
+* **Database:** SQLite by default. For **Neon**, paste its pooled and direct connection strings
+  into `DATABASE_URL` / `MIGRATION_DATABASE_URL` (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+  Redis is optional (an in-process store is used without it).
+* **Claude key:** only in `apps/api/.env` (never in the web app or extension). Without it, detection
+  answers `503 engine_unconfigured`; nothing is faked.
+* **Email:** set `SMTP_*` for password-reset mail; in development the link is printed to the API log.
+* Docker (`docker compose up --build`) remains available but is optional.
+
+### Tests
+
+```bash
+npm run test:api                                           # API (28, SQLite; CDD_TEST_DATABASE_URL for Postgres)
+npm run test:extension                                     # extension unit tests
+npm run build:extension && node apps/extension/tests/e2e/extension.e2e.mjs   # real Chrome E2E
+npm run lint --workspace apps/web && npm run typecheck --workspace apps/web
+npm run eval:claude -- --per-class 50 --yes                # live accuracy check (spends credits)
+```
+
+Docs: [architecture](docs/architecture.md) · [API contract](docs/api-contract.md) ·
+[database schema](docs/database-schema.md) · [deployment](docs/DEPLOYMENT.md) ·
+[Claude evaluation](docs/CLAUDE_EVAL.md) · [milestones](docs/MILESTONES.md)
+
+---
+
+# DeepDefender research (native models)
 
 **Explainable Hinglish Aggression Detection using Transformer Stacking**
+
+> The sections below describe the original research codebase (`src/`, `api/`,
+> `extension/`, `dashboard/`). Its stacking ensemble is the future
+> "CDD Native Engine"; the product currently uses Claude Intelligence only.
 
 DeepDefender detects aggression in Hindi-English code-mixed ("Hinglish")
 social media text, classifying it as `NAG` (Non-Aggressive), `CAG`

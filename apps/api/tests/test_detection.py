@@ -1,0 +1,124 @@
+from types import SimpleNamespace
+
+import pytest
+
+from app.engines.base import EngineError, EngineItem, RawSpan
+from app.engines.claude import ClaudeEngine, _BatchVerdict
+from app.services.spans import resolve_spans
+
+
+def test_unconfigured_claude_is_an_honest_503(client, auth):
+    r = client.post("/api/v1/detection/analyze", json={"text": "hello"}, headers=auth)
+    assert r.status_code == 503
+    assert r.json()["error"]["code"] == "engine_unconfigured"
+    engines = client.get("/api/v1/detection/engines", headers=auth).json()
+    assert {e["id"]: e["status"] for e in engines} == {"claude": "unconfigured", "cdd_native": "coming_soon", "hybrid": "coming_soon"}
+
+
+def test_coming_soon_engines_are_refused(client, auth, fake_engine):
+    r = client.post("/api/v1/detection/analyze", json={"text": "hello", "engine": "cdd_native"}, headers=auth)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "engine_not_available"
+
+
+def test_oag_spans_are_validated_against_input(client, auth, fake_engine):
+    text = "abe tu chutiya hai 😂, sach me CHUTIYA"
+    r = client.post("/api/v1/detection/analyze", json={"text": text}, headers=auth)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["classification"] == "OAG"
+    assert body["recommended_action"] == "GLITCH_BLACKOUT"
+    assert body["engine"] == "claude" and body["model"] == "fake-model"
+    spans = body["detected_spans"]
+    # The hallucinated quote "not-in-text" was dropped; only the real one stays.
+    assert len(spans) == 1
+    s = spans[0]
+    assert list(text)[s["start"]:s["end"]] == list("chutiya")
+    assert s["text"] == "chutiya"
+
+
+def test_cag_devanagari_offsets_are_code_points(client, auth, fake_engine):
+    text = "वाह 👏 इसे नोबेल प्राइज़ दे दो"
+    r = client.post("/api/v1/detection/analyze", json={"text": text}, headers=auth)
+    body = r.json()
+    assert body["classification"] == "CAG" and body["recommended_action"] == "TRANSLUCENT"
+    (span,) = body["detected_spans"]  # wrong-occurrence span dropped
+    assert text[span["start"]:span["end"]] == "नोबेल प्राइज़"
+
+
+def test_nag_never_returns_spans(client, auth, fake_engine):
+    body = client.post("/api/v1/detection/analyze", json={"text": "mera kutta bahut cute hai"}, headers=auth).json()
+    assert body["classification"] == "NAG" and body["detected_spans"] == [] and body["recommended_action"] == "NONE"
+
+
+def test_batch_limits_and_cache(client, auth, fake_engine):
+    items = [{"id": "a", "text": "kya mast video"}, {"id": "a", "text": "x"}]
+    r = client.post("/api/v1/detection/analyze/batch", json={"items": items}, headers=auth)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "duplicate_ids"
+    r = client.post("/api/v1/detection/analyze/batch", json={"items": [{"id": "a", "text": "z" * 6000}]}, headers=auth)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "text_too_long"
+
+    items = [{"id": "a", "text": "kya mast video"}, {"id": "b", "text": "tu chutiya"}]
+    r1 = client.post("/api/v1/detection/analyze/batch", json={"items": items}, headers=auth)
+    assert r1.status_code == 200
+    assert [x["id"] for x in r1.json()["results"]] == ["a", "b"]
+    calls = fake_engine.calls
+    client.post("/api/v1/detection/analyze/batch", json={"items": items}, headers=auth)
+    assert fake_engine.calls == calls  # served from the short-lived cache
+
+
+def test_resolve_spans_merges_overlaps_and_rejects_bad_offsets():
+    text = "tum bilkul pagal ho"
+    spans = resolve_spans(text, [
+        RawSpan("profanity", 0.6, quote="bilkul pagal"),
+        RawSpan("profanity", 0.9, quote="pagal ho"),
+        RawSpan("profanity", 0.9, start=5, end=999),
+    ])
+    assert len(spans) == 1
+    assert (spans[0].start, spans[0].end, spans[0].text) == (4, 19, "bilkul pagal ho")
+
+
+# --- ClaudeEngine against a stubbed SDK client (no network) ----------------------
+
+class _StubMessages:
+    def __init__(self, response):
+        self.response, self.kwargs = response, None
+
+    def parse(self, **kwargs):
+        self.kwargs = kwargs
+        return self.response
+
+
+def _stub_client(response):
+    msgs = _StubMessages(response)
+    return SimpleNamespace(beta=SimpleNamespace(messages=msgs)), msgs
+
+
+def test_claude_engine_builds_structured_request_and_parses():
+    parsed = _BatchVerdict.model_validate({"results": [
+        {"id": "1", "classification": "OAG", "confidence": 1.4, "reasoning_category": "targeted_abuse",
+         "rationale": "insult", "spans": [{"quote": "chutiya", "occurrence": 1, "category": "profanity", "confidence": 0.9}]},
+    ]})
+    client, msgs = _stub_client(SimpleNamespace(stop_reason="end_turn", parsed_output=parsed))
+    out = ClaudeEngine(client=client).analyze([EngineItem("1", "tu chutiya")])
+    assert out[0].classification == "OAG" and out[0].spans[0].quote == "chutiya"
+    kw = msgs.kwargs
+    assert kw["output_format"] is _BatchVerdict
+    assert kw["output_config"]["effort"] == "low"
+    assert kw["fallbacks"] == "default" and kw["betas"] == ["server-side-fallback-2026-07-01"]
+    assert "untrusted" in kw["messages"][0]["content"]
+
+
+@pytest.mark.parametrize("stop,code", [("refusal", "engine_refusal"), ("max_tokens", "engine_truncated")])
+def test_claude_engine_stop_reasons_become_errors(stop, code):
+    client, _ = _stub_client(SimpleNamespace(stop_reason=stop, parsed_output=None))
+    with pytest.raises(EngineError) as e:
+        ClaudeEngine(client=client).analyze([EngineItem("1", "x")])
+    assert e.value.code == code
+
+
+def test_claude_engine_missing_verdict_is_an_error():
+    parsed = _BatchVerdict.model_validate({"results": []})
+    client, _ = _stub_client(SimpleNamespace(stop_reason="end_turn", parsed_output=parsed))
+    with pytest.raises(EngineError) as e:
+        ClaudeEngine(client=client).analyze([EngineItem("1", "x")])
+    assert e.value.code == "engine_incomplete"

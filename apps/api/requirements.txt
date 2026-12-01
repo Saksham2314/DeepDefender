@@ -1,0 +1,17 @@
+# CodeMix DeepDefender API (apps/api). Python 3.10+.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.7
+pydantic-settings>=2.3
+email-validator>=2.1
+sqlalchemy>=2.0.30
+alembic>=1.13
+psycopg[binary]>=3.1        # PostgreSQL driver (production / docker-compose)
+redis>=5.0                  # rate limiting + short-lived caching (optional locally)
+anthropic>=2.0              # Claude Intelligence engine
+bcrypt>=4.1
+PyJWT>=2.8
+
+# dev / test
+pytest>=8.0
+httpx>=0.27

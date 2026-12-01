@@ -1,0 +1,15 @@
+/* Extension-specific additions. The build prepends the shared tokens,
+ * treatments and guardian styles from packages/design-tokens. */
+
+/* Wrappers must never change layout or inherit page link styles oddly. */
+[data-cdd-wrap] {
+  display: inline;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: inherit;
+}
+
+/* Overlay masks on images keep the glitch keyframes but are block boxes. */
+div.cdd-oag[data-cdd-ui] {
+  display: block;
+}

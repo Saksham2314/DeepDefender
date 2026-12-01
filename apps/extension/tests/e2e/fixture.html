@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CDD E2E fixture: cricket highlights comments</title>
+    <style>
+      body { font: 18px/1.5 system-ui, sans-serif; max-width: 760px; margin: 40px auto; color: #111; }
+      .c { padding: 10px 14px; border-bottom: 1px solid #ddd; }
+      #meme { display: block; margin: 24px 0; border: 1px solid #ccc; }
+      form { margin: 16px 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Cricket final highlights: comments</h1>
+    <div class="c" id="nag">Kohli ki batting kya mast thi bhai, full paisa vasool!</div>
+    <div class="c" id="cag">Wah umpire, isko toh seedha nobel prize de do 🙃</div>
+    <div class="c" id="oag">Abe chup kar, tu ekdum chutiya hai aur tera dost bhi.</div>
+    <div class="c" id="deva">भाई 😂 तू बहुत बड़ा chutiya है</div>
+
+    <form>
+      <input type="password" id="pw" value="chutiya123" />
+      <input id="txt" value="tu chutiya" />
+    </form>
+    <div contenteditable="true" id="ce">mera draft: tu chutiya hai</div>
+
+    <img id="meme" width="520" height="140" alt="meme" />
+    <div id="feed"></div>
+    <div style="height: 1400px"></div>
+
+    <script>
+      // An image whose text exists only as pixels (OCR fallback target).
+      const c = document.createElement("canvas");
+      c.width = 1040;
+      c.height = 280;
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = "#000";
+      g.font = "bold 84px Arial, sans-serif";
+      g.fillText("tu ekdum chutiya", 40, 170);
+      document.getElementById("meme").src = c.toDataURL("image/png");
+
+      // Late-arriving comment (dynamic content).
+      setTimeout(() => {
+        document.getElementById("feed").innerHTML = '<p class="c" id="dyn">Late comment: madarchod log yahan bhi aa gaye</p>';
+      }, 2500);
+    </script>
+  </body>
+</html>

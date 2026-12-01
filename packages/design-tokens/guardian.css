@@ -1,0 +1,79 @@
+/* Guardian activation choreography (shared by website + extension).
+ * data-state: idle -> active (animated) | settled (final pose, no motion)
+ * Timeline (~2.4s): figure fades in, eyes ignite (0.6s), hand rises to the
+ * lips (1.0s), slow camera push-in throughout. */
+
+.cdd-guardian {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  /* the figure dissolves into darkness at the bottom instead of a hard edge */
+  -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent 98%);
+  mask-image: linear-gradient(to bottom, #000 68%, transparent 98%);
+}
+
+.cdd-guardian svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.cdd-guardian .cdd-g-figure {
+  transform-box: fill-box;
+  transform-origin: 50% 40%;
+}
+
+.cdd-guardian .cdd-g-hand {
+  transform-box: view-box;
+}
+
+/* idle: hidden starting pose */
+.cdd-guardian[data-state="idle"] .cdd-g-figure { opacity: 0; transform: scale(1); }
+.cdd-guardian[data-state="idle"] .cdd-g-eyes,
+.cdd-guardian[data-state="idle"] .cdd-g-halo { opacity: 0; }
+.cdd-guardian[data-state="idle"] .cdd-g-hand { opacity: 0; transform: translateY(150px); }
+
+/* active: the sequence */
+.cdd-guardian[data-state="active"] .cdd-g-figure {
+  animation: cddg-fade 900ms ease-out both, cddg-push 3600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.cdd-guardian[data-state="active"] .cdd-g-eyes {
+  animation: cddg-ignite 900ms 600ms ease-out both;
+}
+.cdd-guardian[data-state="active"] .cdd-g-halo {
+  animation: cddg-halo 1400ms 700ms ease-out both, cddg-breathe 4s 2.2s ease-in-out infinite;
+}
+.cdd-guardian[data-state="active"] .cdd-g-hand {
+  animation: cddg-rise 1000ms 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* settled: final pose */
+.cdd-guardian[data-state="settled"] .cdd-g-figure { opacity: 1; transform: scale(1.04); }
+
+@keyframes cddg-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cddg-push { from { transform: scale(1); } to { transform: scale(1.06); } }
+@keyframes cddg-ignite {
+  0% { opacity: 0; }
+  30% { opacity: 0.9; }
+  40% { opacity: 0.35; }
+  55% { opacity: 1; }
+  100% { opacity: 1; }
+}
+@keyframes cddg-halo { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cddg-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+@keyframes cddg-rise {
+  from { opacity: 0; transform: translateY(150px); }
+  35% { opacity: 1; }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdd-guardian .cdd-g-figure,
+  .cdd-guardian .cdd-g-eyes,
+  .cdd-guardian .cdd-g-halo,
+  .cdd-guardian .cdd-g-hand {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

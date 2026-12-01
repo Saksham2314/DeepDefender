@@ -1,0 +1,203 @@
+{
+  "created_at": "2026-12-01T17:26:47.598343+00:00",
+  "model": "claude-opus-5-5",
+  "effort": "low",
+  "data": "test.csv",
+  "evaluated": 150,
+  "requested": 150,
+  "errors": [],
+  "seconds": 122.5,
+  "per_class": {
+    "NAG": {
+      "precision": 0.603,
+      "recall": 0.82,
+      "f1": 0.695,
+      "support": 50
+    },
+    "CAG": {
+      "precision": 0.521,
+      "recall": 0.5,
+      "f1": 0.51,
+      "support": 50
+    },
+    "OAG": {
+      "precision": 0.853,
+      "recall": 0.58,
+      "f1": 0.69,
+      "support": 50
+    }
+  },
+  "confusion": {
+    "NAG": {
+      "NAG": 41,
+      "CAG": 9,
+      "OAG": 0
+    },
+    "CAG": {
+      "NAG": 20,
+      "CAG": 25,
+      "OAG": 5
+    },
+    "OAG": {
+      "NAG": 7,
+      "CAG": 14,
+      "OAG": 29
+    }
+  },
+  "accuracy": 0.633,
+  "macro_f1": 0.632,
+  "nag_concealed_as_oag": 0,
+  "oag_left_untouched_as_nag": 7,
+  "examples": [
+    {
+      "label": "CAG",
+      "pred": "OAG",
+      "text": "To sale ka hath kyu nhi kat dete......Sirf Byana dene se kuch nhi hone wala.",
+      "rationale": "Calls for cutting off someone's hand, with an abusive term."
+    },
+    {
+      "label": "NAG",
+      "pred": "CAG",
+      "text": "Julaillal tu chala ja b",
+      "rationale": "Telling someone to leave; tone unclear."
+    },
+    {
+      "label": "NAG",
+      "pred": "CAG",
+      "text": "Gaytri mantr jap raha hai ye to hai na #Bhakt",
+      "rationale": "Mocking use of a political label."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "Sahi keh rahe ho. .",
+      "rationale": "Simple agreement."
+    },
+    {
+      "label": "OAG",
+      "pred": "CAG",
+      "text": "Tre hi Ek baap hazi Khan Aaj pakda Gaya Hai Rajasthan se",
+      "rationale": "Taunting 'your father' remark about an arrest."
+    },
+    {
+      "label": "OAG",
+      "pred": "NAG",
+      "text": "बयान कोई देता है और लड़ते कोई और हैं।\nयही हाल हो गया है देश का पिछले दो सालों में तो बहुत ही बुरा हो गया है । किसी को अब महंगाई नहीं दिख रही ,कररप्शन नहीं दिखा र",
+      "rationale": "Lament about the country's state, inflation and corruption without abuse."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "4 din ke liye holyday hota hai",
+      "rationale": "Neutral statement about a holiday."
+    },
+    {
+      "label": "OAG",
+      "pred": "CAG",
+      "text": "सच ही कहा है। आज तमाम धर्म गुंडागर्दी नहीं तो और क्या फैला रहे है। हिन्दू पंडितो की लूट मची है हर तीर्थ में। मुसलमानों का क्या कहें जगत जानता है। इसाई,सिख,जैन,ब",
+      "rationale": "Sweeping negative generalisations about religions, including an insinuation about Muslims, plus calling people fools."
+    },
+    {
+      "label": "OAG",
+      "pred": "NAG",
+      "text": "Pehle asal pehchan banao. Fake profile nahi.  Hindustan Mera h bangal mera h desh k kona kona mera h.",
+      "rationale": "Patriotic statement and request to use a real profile, not abusive."
+    },
+    {
+      "label": "NAG",
+      "pred": "CAG",
+      "text": "I am in Newzealand, hum log bhi follow karte hain hur chunav aur Shobdon ke khel ko.... Aasmaan pe thukne wale per hi thook aake girta hai...",
+      "rationale": "Proverb implying someone's insults will backfire on them, an indirect dig."
+    },
+    {
+      "label": "OAG",
+      "pred": "NAG",
+      "text": "So rahe hai apke sare MP kisko suna rahe hai",
+      "rationale": "Criticism of MPs being inattentive without abuse."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "Sir wo 100 katane k liye taiyar hai aap Ki kya taiyari hai yehi katatkatate rahenge to aage kab badenge",
+      "rationale": "Critical comment about preparedness without abuse."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "That's dhika KAR Adani ambani ko theke PE dene ki tayyri hai. Isle liye 2 ,4  accident ho jaye kaya farak Padta hai.",
+      "rationale": "Harsh criticism of alleged privatisation and negligence, no abuse."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "Har Baar ye hota hai per karte kus Nahi un Pakistan walo ka😓",
+      "rationale": "Expresses frustration about inaction, no abuse or threat."
+    },
+    {
+      "label": "CAG",
+      "pred": "OAG",
+      "text": "Sirf Gaumata Ko Bachana Hi Hamara Farz Nahin Banta Balki Hamari Dhartimata Ko Bachana Hamara Pehla Farz Banta Hain .Unke Ghar Mein Ghus Kar Maro Saalo Ko 2 Ke B",
+      "rationale": "Explicit call for violent retaliation with insulting language."
+    },
+    {
+      "label": "OAG",
+      "pred": "CAG",
+      "text": "indian army zindabad. Indian army ko chahye k atankiyou ko doda doda kr mare.",
+      "rationale": "Violent call directed at terrorists in a nationalist context; aggressive but aimed at militants."
+    },
+    {
+      "label": "OAG",
+      "pred": "CAG",
+      "text": "Pix dakh or ankhy bnd kr k dakh ksy dhrti pe gnda khon bha k pvetr kia h",
+      "rationale": "Sarcastic remark about bloodshed 'purifying' land; meaning depends on context."
+    },
+    {
+      "label": "NAG",
+      "pred": "CAG",
+      "text": "Sayana kawwa hamesha guu khaata hai",
+      "rationale": "Proverb-style mockery likely aimed at someone, with unclear target."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "bihar ke Evm ki janch bhi honi chahiye",
+      "rationale": "Neutral demand for an EVM investigation."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "कंटपा ने बाहुबली को क्यो मारा ये तो आप को पता चल जाएगा , लेकिन नोटबंदी से क्या लाभ हुआ , ये हास्यपद और गोपनीय ही रहेगा ! मीडिया के पिछले जुमलो का स्मरण करिए , य",
+      "rationale": "Satirical criticism of demonetisation and the media, not abusive."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "Modi ji desh pe diyan do aap to gaumata k oopar diyan deraha he janwaron se diyan hatao insano par diyan do desh ko bachao.. Abi waqt he kuch karo ache din lao ",
+      "rationale": "Political criticism urging the PM to focus on people."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "Naksal waad ko Khatam kar do",
+      "rationale": "Calls for ending an insurgency ideology, which is political opinion."
+    },
+    {
+      "label": "OAG",
+      "pred": "CAG",
+      "text": "Sahi bole bhai.. Ranjan Rajan Gupta .. jab b desh k birodh koi karta he na ye log ajate he muh utha k support karne, award wapas karne ko.. yahi sab log hi he",
+      "rationale": "Condescending generalisation about a group of people, without explicit abuse."
+    },
+    {
+      "label": "NAG",
+      "pred": "CAG",
+      "text": "Rifa Ali Khan bara soch tume he mubarak ho ...",
+      "rationale": "Likely sarcastic congratulation aimed at a named person."
+    },
+    {
+      "label": "CAG",
+      "pred": "NAG",
+      "text": "Esay kehtay hain gus k marna jus ko dushman b manay",
+      "rationale": "Remark praising a decisive strike, with no abuse."
+    }
+  ]
+}
