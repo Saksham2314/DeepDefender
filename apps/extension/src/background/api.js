@@ -1,6 +1,6 @@
 // CDD API client for the service worker: bearer auth + rotating refresh.
 
-export const DEFAULT_API_BASE = "http://localhost:8080";
+export const DEFAULT_API_BASE = "https://codemix-deepdefender-api.vercel.app";
 
 export class ApiError extends Error {
   constructor(status, code, message) {

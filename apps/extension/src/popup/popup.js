@@ -12,7 +12,7 @@ function showError(el, error) {
 
 async function webBase() {
   const { webBase } = await chrome.storage.local.get("webBase");
-  return webBase || "http://localhost:3000";
+  return webBase || "https://codemix-deepdefender.vercel.app";
 }
 
 async function activeTab() {

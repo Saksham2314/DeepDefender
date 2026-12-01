@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, CircleDashed, Puzzle, Trash2 } from "lucide-react";
+import { CheckCircle2, CircleDashed, Download, Puzzle, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button, EmptyState, ErrorNote, fmtDate, Panel, Skeleton } from "@/components/ui/primitives";
 import { cdd } from "@/lib/api";
@@ -33,12 +33,18 @@ export default function ExtensionPage() {
           ) : null}
         </Panel>
 
-        <Panel title="Install (developer mode)">
+        <Panel title="Install">
+          <a
+            href="https://github.com/Saksham2314/DeepDefender/releases/latest/download/cdd-extension.zip"
+            className="mb-4 inline-flex items-center gap-2 rounded-[3px] border border-cyan/50 bg-cyan/10 px-4 py-2 font-mono text-xs uppercase tracking-[0.18em] text-ink hover:bg-cyan/20"
+          >
+            <Download className="h-3.5 w-3.5" /> Download extension (.zip)
+          </a>
           <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-mist">
-            <li>Build it: <code className="font-mono text-ink">npm run build:extension</code> (from the repository root).</li>
+            <li>Unzip it into a folder you will keep (Chrome loads it from there).</li>
             <li>Open <code className="font-mono text-ink">chrome://extensions</code> and enable <span className="text-ink">Developer mode</span>.</li>
-            <li>Click <span className="text-ink">Load unpacked</span> and choose <code className="font-mono text-ink">apps/extension/dist</code>.</li>
-            <li>Open the CDD popup, sign in with this account, and it registers itself here.</li>
+            <li>Click <span className="text-ink">Load unpacked</span> and choose the unzipped folder (the one containing <code className="font-mono text-ink">manifest.json</code>).</li>
+            <li>Pin CDD, open its popup, sign in with this account, and it registers itself here.</li>
           </ol>
         </Panel>
       </div>
