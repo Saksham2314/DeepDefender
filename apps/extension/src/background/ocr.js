@@ -47,30 +47,34 @@ export async function recognizeRegions(windowId, regions, viewport) {
   return res.regions;
 }
 
-// 18+ classification of images by URL (the offscreen page fetches them with
-// the extension's host permission, so cross-origin images work). Results are
-// cached per URL for the life of the service worker.
-const scoreCache = new Map(); // url -> {scores} | {error}
+// Images analysed by URL (18+ scores and OCR lines): the offscreen page
+// fetches them with the extension's host permission, so cross-origin images
+// work and nothing has to be on screen. Cached per URL + requested parts for
+// the life of the service worker.
+const cache = new Map(); // key -> result without id
 const CACHE_MAX = 3000;
 
-/** @param {{id:string,url:string}[]} items  @returns {Promise<{id:string,scores?:object,error?:string}[]>} */
-export async function classifyImageUrls(items) {
+/** @param {{id:string,url:string,ocr:boolean,nsfw:boolean}[]} items */
+export async function analyzeImageUrls(items) {
   const out = [];
   const todo = [];
+  const keyOf = (it) => `${it.ocr ? 1 : 0}${it.nsfw ? 1 : 0}|${it.url}`;
   for (const it of items) {
-    const hit = scoreCache.get(it.url);
+    const hit = cache.get(keyOf(it));
     if (hit) out.push({ id: it.id, ...hit });
     else todo.push(it);
   }
   if (todo.length) {
     await ensureOffscreen();
-    const res = await chrome.runtime.sendMessage({ target: "offscreen", type: "nsfw:urls", items: todo });
-    if (!res?.ok) throw new Error(res?.error || "image classification failed");
-    const byId = new Map(todo.map((t) => [t.id, t.url]));
+    const res = await chrome.runtime.sendMessage({ target: "offscreen", type: "images:analyze", items: todo });
+    if (!res?.ok) throw new Error(res?.error || "image analysis failed");
+    const byId = new Map(todo.map((t) => [t.id, t]));
     for (const r of res.results) {
       const { id, ...v } = r;
-      if (scoreCache.size >= CACHE_MAX) scoreCache.delete(scoreCache.keys().next().value);
-      if (!v.error) scoreCache.set(byId.get(id), v);
+      if (!v.error) {
+        if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+        cache.set(keyOf(byId.get(id)), v);
+      }
       out.push(r);
     }
   }

@@ -31,7 +31,7 @@ export async function storeTokens(pair) {
 
 export async function clearAuth() {
   await chrome.storage.session.remove(["accessToken", "accessExp", "user", "settings", "settingsAt"]);
-  await chrome.storage.local.remove(["refreshToken"]);
+  await chrome.storage.local.remove(["refreshToken", "cddShield"]);
 }
 
 let refreshing = null;

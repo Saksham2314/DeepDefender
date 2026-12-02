@@ -69,7 +69,7 @@ try {
   console.warn("[build] tesseract.js not installed; OCR fallback will report itself unavailable.");
 }
 
-// Local 18+ image classifier: TensorFlow.js + NSFWJS (MobileNetV2), all offline.
+// Local 18+ image classifier: TensorFlow.js (WebAssembly backend) + NSFWJS (MobileNetV2), all offline.
 try {
   const nsfwDir = join(dist, "vendor/nsfw");
   // (nsfwjs does not export its package.json, so look the folders up directly)
@@ -82,6 +82,11 @@ try {
   const njsDir = pkgDir("nsfwjs");
   mkdirSync(nsfwDir, { recursive: true });
   cpSync(join(tfDir, "dist/tf.min.js"), join(nsfwDir, "tf.min.js"));
+  const wasmDir = pkgDir("@tensorflow/tfjs-backend-wasm");
+  cpSync(join(wasmDir, "dist/tf-backend-wasm.min.js"), join(nsfwDir, "tf-backend-wasm.min.js"));
+  for (const f of ["tfjs-backend-wasm.wasm", "tfjs-backend-wasm-simd.wasm", "tfjs-backend-wasm-threaded-simd.wasm"]) {
+    cpSync(join(wasmDir, "dist", f), join(nsfwDir, f));
+  }
   cpSync(join(njsDir, "dist/browser/nsfwjs.min.js"), join(nsfwDir, "nsfwjs.min.js"));
   for (const f of readdirSync(join(njsDir, "dist/models/mobilenet_v2"))) {
     cpSync(join(njsDir, "dist/models/mobilenet_v2", f), join(nsfwDir, f));

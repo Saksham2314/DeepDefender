@@ -34,6 +34,9 @@
          with its web components): only its style changes, never its text. -->
     <div class="c" id="late" style="visibility: hidden">Upgraded later: tu bada chutiya nikla</div>
     <div style="height: 1400px"></div>
+    <!-- A long feed far below the fold (beyond the scan-ahead zone). -->
+    <div style="height: 6000px"></div>
+    <section id="long"></section>
 
     <script>
       // An image whose text exists only as pixels (OCR fallback target).
@@ -62,6 +65,14 @@
       }, 2500);
 
       setTimeout(() => (document.getElementById("late").style.visibility = "visible"), 3000);
+
+      const long = document.getElementById("long");
+      for (let i = 0; i < 200; i++) {
+        const p = document.createElement("p");
+        p.className = "c feed";
+        p.textContent = i % 3 === 0 ? `Comment ${i}: abe tu bada chutiya hai yaar ${i}` : `Comment ${i}: kya mast match tha bhai, number ${i}`;
+        long.appendChild(p);
+      }
 
       setTimeout(() => {
         customElements.define("recent-posts", class extends HTMLElement {

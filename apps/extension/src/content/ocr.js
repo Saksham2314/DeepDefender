@@ -1,13 +1,17 @@
-/* OCR fallback (content side).
+/* Text inside images (content side).
  *
- * For what the DOM cannot provide (text inside images and canvases; 18+
- * rating of images the extension cannot fetch by URL):
- *  1. pick visible candidate <img>/<canvas> elements (minimum size, in viewport)
- *  2. ask the service worker to capture + OCR just those regions locally
- *  3. validate that nothing moved while OCR ran (scroll, rect, viewport, zoom)
- *  4. classify the recognised lines through the normal detection API
- *  5. draw overlays from word boxes stored as fractions of the element, so
- *     they are recomputed from the element's live rect on every scroll/resize
+ * Main path (images.js): images are fetched and read by URL in the extension,
+ * then `applyLines` classifies the recognised lines and draws covers over the
+ * offending words. Word boxes are fractions of the *image*, mapped through the
+ * element's object-fit so covers land on the right pixels.
+ *
+ * Fallback (`scan`): canvases and images the extension cannot fetch are read
+ * from a screenshot of the visible tab:
+ *  1. pick visible candidates (minimum size, in viewport)
+ *  2. ask the service worker to capture + analyse just those regions locally
+ *  3. validate that nothing moved while it ran (scroll, rect, viewport, zoom)
+ *  4. classify and cover as above (boxes are fractions of the element here)
+ * Covers are recomputed from each element's live rect on every scroll/resize.
  */
 (() => {
   const cdd = globalThis.__cdd;
@@ -15,24 +19,26 @@
 
   const MIN_W = 120;
   const MIN_H = 48;
+  const PER_PASS = 6;
   const done = new WeakSet();
   const emptyTries = new WeakMap(); // el -> passes that found no text (it may not have been painted yet)
-  const overlays = []; // {el, box, node}
+  const overlays = []; // {el, box, space: "image"|"element", node}
   let layer = null;
   let rafPending = false;
 
-  const PER_PASS = 6;
-
-  /** On-screen images/canvases still to analyse: {els, more}. */
+  /** On-screen canvases / unfetchable images still to analyse from a screenshot: {els, more}. */
   function candidates(prefs) {
     const els = [];
     let more = false;
     for (const el of document.querySelectorAll("img, canvas")) {
       if (done.has(el) || el.closest("[data-cdd-ui]")) continue;
-      if (el.tagName === "IMG" && (!el.complete || !el.naturalWidth)) continue; // not painted yet: next pass
       const status = cdd.images?.statusOf(el);
-      if (status === "explicit") continue; // already blurred
-      const needsRating = prefs.rateImages && (el.tagName === "CANVAS" || status === "fallback");
+      if (el.tagName === "IMG") {
+        if (status !== "fallback") continue; // read by URL instead
+        if (!el.complete || !el.naturalWidth) continue; // not painted yet: next pass
+      }
+      if (status === "explicit") continue;
+      const needsRating = prefs.rateImages && status !== "safe";
       if (!prefs.readText && !needsRating) continue;
       const r = el.getBoundingClientRect();
       if (r.width < MIN_W || r.height < MIN_H) continue;
@@ -59,7 +65,7 @@
     layer = document.createElement("div");
     layer.setAttribute("data-cdd-ui", "");
     layer.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none;";
-    (document.body ?? document.documentElement).appendChild(layer);
+    document.documentElement.appendChild(layer);
     addEventListener("scroll", schedule, { passive: true, capture: true });
     addEventListener("resize", schedule, { passive: true });
     return layer;
@@ -74,20 +80,55 @@
     });
   }
 
-  /** Recompute every overlay from its element's live rect (scroll/zoom/layout safe). */
+  /**
+   * Where the image's pixels are drawn inside the element (object-fit aware),
+   * in viewport coordinates. For "element" space (screenshot crops) it is the element box.
+   */
+  function pictureRect(el, r, space) {
+    if (space !== "image" || el.tagName !== "IMG" || !el.naturalWidth) return { x: r.left, y: r.top, w: r.width, h: r.height };
+    const fit = getComputedStyle(el).objectFit || "fill";
+    const nw = el.naturalWidth;
+    const nh = el.naturalHeight;
+    if (fit === "fill" || !nw || !nh) return { x: r.left, y: r.top, w: r.width, h: r.height };
+    let k;
+    if (fit === "contain") k = Math.min(r.width / nw, r.height / nh);
+    else if (fit === "cover") k = Math.max(r.width / nw, r.height / nh);
+    else if (fit === "none") k = 1;
+    else k = Math.min(1, Math.min(r.width / nw, r.height / nh)); // scale-down
+    const w = nw * k;
+    const h = nh * k;
+    return { x: r.left + (r.width - w) / 2, y: r.top + (r.height - h) / 2, w, h }; // object-position: center (the default)
+  }
+
+  /** Recompute every overlay from its element's live rect (scroll/zoom/layout/object-fit safe). */
   function position() {
-    for (const o of overlays) {
+    for (let i = overlays.length - 1; i >= 0; i--) {
+      const o = overlays[i];
       if (!o.el.isConnected) {
         o.node.remove();
+        overlays.splice(i, 1);
         continue;
       }
       const r = o.el.getBoundingClientRect();
-      const hidden = r.width === 0 || r.height === 0;
-      o.node.style.display = hidden ? "none" : "block";
-      o.node.style.left = `${scrollX + r.left + o.box.x0 * r.width}px`;
-      o.node.style.top = `${scrollY + r.top + o.box.y0 * r.height}px`;
-      o.node.style.width = `${(o.box.x1 - o.box.x0) * r.width}px`;
-      o.node.style.height = `${(o.box.y1 - o.box.y0) * r.height}px`;
+      if (r.width === 0 || r.height === 0) {
+        o.node.style.display = "none";
+        continue;
+      }
+      const p = pictureRect(o.el, r, o.space);
+      // Clip to the element (object-fit: cover crops the picture).
+      const x0 = Math.max(r.left, p.x + o.box.x0 * p.w);
+      const y0 = Math.max(r.top, p.y + o.box.y0 * p.h);
+      const x1 = Math.min(r.right, p.x + o.box.x1 * p.w);
+      const y1 = Math.min(r.bottom, p.y + o.box.y1 * p.h);
+      if (x1 <= x0 || y1 <= y0) {
+        o.node.style.display = "none";
+        continue;
+      }
+      o.node.style.display = "block";
+      o.node.style.left = `${scrollX + x0 - 2}px`;
+      o.node.style.top = `${scrollY + y0 - 2}px`;
+      o.node.style.width = `${x1 - x0 + 4}px`;
+      o.node.style.height = `${y1 - y0 + 4}px`;
     }
   }
 
@@ -108,7 +149,7 @@
     return box;
   }
 
-  function drawOverlay(el, box, cls, prefs) {
+  function drawOverlay(el, box, cls, prefs, space) {
     const node = document.createElement("div");
     node.setAttribute("data-cdd-ui", "");
     node.style.cssText = "position:absolute;pointer-events:auto;border-radius:2px;";
@@ -125,13 +166,55 @@
     if (prefs.allowReveal) node.addEventListener("click", () => (node.style.visibility = node.style.visibility === "hidden" ? "" : "hidden"));
     else node.style.pointerEvents = "none";
     ensureLayer().appendChild(node);
-    overlays.push({ el, box, node });
+    overlays.push({ el, box, space, node });
   }
 
   /**
-   * Run one OCR pass over visible images.
-   * Returns {status: "skipped"|"error"|"done", reason?, concealed}.
+   * Classify recognised lines of one image and cover what needs covering.
+   * @param {Element} el
+   * @param {{text:string, words:object[]}[]} lines  word boxes as fractions (see `space`)
    * @param {{sessionId:string, prefs:object, onConceal:()=>void}} ctx
+   * @param {"image"|"element"} space
+   * @returns {Promise<{ok:boolean, concealed:number}>}
+   */
+  async function applyLines(el, lines, ctx, space) {
+    const items = [];
+    const refs = new Map();
+    lines.forEach((line, i) => {
+      if (!cdd.isMeaningful(line.text)) return;
+      const id = `ocr:${i}`;
+      items.push({ id, text: line.text.slice(0, 1200) });
+      refs.set(id, line);
+    });
+    if (!items.length) return { ok: true, concealed: 0 };
+    let concealed = 0;
+    for (let i = 0; i < items.length; i += 40) {
+      const det = await cdd.sendMessage({ type: "detect:batch", items: items.slice(i, i + 40), sessionId: ctx.sessionId, source: "extension_ocr" });
+      if (!det.ok) return { ok: false, concealed, error: det.error };
+      for (const r of det.results) {
+        // Harmless text in an image is only touched for plain swear / 18+ words, if the user asked.
+        const swearOnly = r.classification === "NAG";
+        if (swearOnly && !ctx.prefs.maskProfanity) continue;
+        const line = refs.get(r.id);
+        for (const span of r.detected_spans) {
+          if (swearOnly && span.category !== "profanity") continue;
+          const box = boxForSpan(line, span);
+          if (!box) continue;
+          drawOverlay(el, box, swearOnly ? "OAG" : r.classification, ctx.prefs, space);
+          if (r.classification === "OAG") {
+            concealed++;
+            ctx.onConceal();
+          }
+        }
+      }
+    }
+    position();
+    return { ok: true, concealed };
+  }
+
+  /**
+   * One screenshot pass over visible canvases / unfetchable images.
+   * Returns {status: "skipped"|"error"|"done", reason?, concealed, remaining?}.
    */
   async function scan(ctx) {
     const { els, more } = candidates(ctx.prefs);
@@ -144,54 +227,28 @@
     if (res.reason) return { status: "skipped", reason: res.reason, concealed: 0 };
     if (!res.regions?.length) return { status: "done", concealed: 0 };
 
-    // Coordinate validation: discard results if anything moved during OCR.
+    // Coordinate validation: discard results if anything moved during analysis.
     const stable = scrollX === before.sx && scrollY === before.sy && innerWidth === before.vw && innerHeight === before.vh && devicePixelRatio === before.dpr;
-
-    const items = [];
-    const lineRefs = new Map();
-    let retry = false;
+    let retry = !stable;
+    let concealed = 0;
     for (const reg of res.regions) {
       const ref = rects.get(reg.id);
       if (!ref) continue;
-      if (!stable || !same(ref.rect, snapshot(ref.el))) continue; // stale: try again next pass
+      if (!stable || !same(ref.rect, snapshot(ref.el))) {
+        retry = true; // stale: try again next pass
+        continue;
+      }
       const tries = emptyTries.get(ref.el) ?? 0;
       if (ctx.prefs.readText && !reg.lines.length && tries < 2) {
         // No text found: the screenshot may have been taken before the image was painted.
         emptyTries.set(ref.el, tries + 1);
         retry = true;
       } else {
-        done.add(ref.el); // recognised; images are not re-scanned
+        done.add(ref.el);
       }
       if (ref.needsRating && reg.nsfw) cdd.images?.decide(ref.el, reg.nsfw);
-      reg.lines.forEach((line, i) => {
-        if (!cdd.isMeaningful(line.text)) return;
-        const id = `ocr:${reg.id}:${i}`;
-        items.push({ id, text: line.text.slice(0, 1200) });
-        lineRefs.set(id, { el: ref.el, line });
-      });
+      if (reg.lines.length) concealed += (await applyLines(ref.el, reg.lines, ctx, "element")).concealed;
     }
-    if (!items.length) return { status: stable ? "done" : "skipped", reason: stable ? undefined : "layout_changed", concealed: 0, remaining: more || !stable || retry };
-
-    const det = await cdd.sendMessage({ type: "detect:batch", items: items.slice(0, 40), sessionId: ctx.sessionId, source: "extension_ocr" });
-    if (!det.ok) return { status: "error", reason: det.error?.message ?? "detection_failed", concealed: 0 };
-    let concealed = 0;
-    for (const r of det.results) {
-      // Harmless text in an image is only touched for plain swear words, if the user asked.
-      const swearOnly = r.classification === "NAG";
-      if (swearOnly && !ctx.prefs.maskProfanity) continue;
-      const ref = lineRefs.get(r.id);
-      for (const span of r.detected_spans) {
-        if (swearOnly && span.category !== "profanity") continue;
-        const box = boxForSpan(ref.line, span);
-        if (!box) continue;
-        drawOverlay(ref.el, box, swearOnly ? "OAG" : r.classification, ctx.prefs);
-        if (r.classification === "OAG") {
-          concealed++;
-          ctx.onConceal();
-        }
-      }
-    }
-    position();
     return { status: "done", concealed, remaining: more || retry };
   }
 
@@ -199,5 +256,5 @@
     overlays.splice(0).forEach((o) => o.node.remove());
   }
 
-  cdd.ocr = { scan, clear, boxForSpan };
+  cdd.ocr = { scan, applyLines, clear, boxForSpan, pictureRect };
 })();

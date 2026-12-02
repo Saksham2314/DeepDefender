@@ -32,6 +32,7 @@
         "content/shared.js",
         "content/extractor.js",
         "content/renderer.js",
+        "content/pending.js",
         "content/images.js",
         "content/guardian.js",
         "content/ocr.js",

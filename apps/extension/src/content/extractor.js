@@ -32,21 +32,28 @@
     return false;
   }
 
-  function hiddenByStyle(el) {
-    const cs = getComputedStyle(el);
-    return cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0;
-  }
+  /* Text that is laid out but invisible (visibility:hidden, opacity:0) is
+   * classified right away, so it is already protected when the page reveals
+   * it (Reddit shows comments only after its components load). Only text with
+   * no layout at all (display:none) has to wait until it is displayed. */
+  const notLaidOut = (el) => getComputedStyle(el).display === "none";
 
   /** node -> [{key, start, text}] (UTF-16 start offsets within node.data) */
   const segments = new WeakMap();
   const seenParents = new WeakSet();
   let onVisible = () => {};
 
+  /* Elements waiting for the scan-ahead observer, with their document-Y when
+   * observed. A fast scroll can bring them on screen before the observer (which
+   * reports asynchronously) fires, so the scroll handler checks them itself. */
+  const ahead = new Map(); // element -> approximate document Y
+
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         io.unobserve(e.target);
+        ahead.delete(e.target);
         collectWithin(e.target, true);
       }
     },
@@ -95,10 +102,9 @@
         segments.set(node, []);
         continue;
       }
-      if (hiddenByStyle(p)) {
-        // Often only hidden for now: sites like Reddit hide content until
-        // their web components load, then reveal it without touching the
-        // text. Check again later instead of skipping it for good.
+      if (notLaidOut(p)) {
+        // Often only hidden for now (menus, "read more", late components):
+        // check again later instead of skipping it for good.
         defer(p);
         continue;
       }
@@ -106,6 +112,7 @@
         if (!seenParents.has(p)) {
           seenParents.add(p);
           io.observe(p);
+          ahead.set(p, p.getBoundingClientRect().top + scrollY);
         }
         continue;
       }
@@ -120,7 +127,7 @@
   /* Hidden text, re-checked with backoff (about 25 s in total), and again
    * whenever the user scrolls. */
   const deferred = new Map(); // element -> attempts
-  const RETRY_DELAYS = [700, 1500, 3000, 6000, 12000];
+  const RETRY_DELAYS = [250, 700, 1500, 3000, 6000, 12000];
   let retryTimer = 0;
 
   function defer(el) {
@@ -147,11 +154,35 @@
       }
     }
     for (const el of els) {
-      if (hiddenByStyle(el)) continue;
+      if (notLaidOut(el)) continue;
       deferred.delete(el);
       collectWithin(el);
     }
     scheduleRetry();
+  }
+
+  /** Runs in the scroll event, i.e. before the browser paints the new position. */
+  function catchUp(e) {
+    if (!ahead.size) return;
+    const inner = e?.target && e.target !== document && e.target.nodeType === 1 ? e.target : null;
+    const lo = scrollY - 2500;
+    const hi = scrollY + innerHeight + 2500;
+    const now = [];
+    for (const [el, y] of ahead) {
+      if (!el.isConnected) {
+        ahead.delete(el);
+        continue;
+      }
+      if (!(inner ? inner.contains(el) : y > lo && y < hi)) continue; // cheap pre-filter, no layout
+      if (inViewport(el)) now.push(el);
+    }
+    if (!now.length) return;
+    for (const el of now) {
+      io.unobserve(el);
+      ahead.delete(el);
+      collectWithin(el, true);
+    }
+    cdd.pending.drawNow(); // covers go up in this same frame
   }
 
   let scrollTimer = 0;
@@ -171,7 +202,16 @@
   let mo = null;
   let pending = new Set();
   let timer = 0;
-  const MO_OPTIONS = { childList: true, subtree: true, characterData: true };
+  // Attribute changes (class/style/hidden/open) are watched only to re-check text
+  // that was not displayed yet, e.g. a "read more" or a dropdown opening.
+  const MO_OPTIONS = {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["class", "style", "hidden", "open", "aria-hidden", "aria-expanded"],
+  };
+  let attrTimer = 0;
 
   /* Components can attach their shadow root after the first scan without any
    * observable DOM mutation, so sweep for new ones a few times and on scroll. */
@@ -184,7 +224,12 @@
   function start(callback) {
     onVisible = callback;
     mo = new MutationObserver((records) => {
+      let attrs = false;
       for (const r of records) {
+        if (r.type === "attributes") {
+          attrs = true;
+          continue;
+        }
         // (ShadowRoot.isConnected is true while its host is in the document.)
         if (r.type === "characterData" && r.target.parentElement && !cdd.owned.has(r.target)) {
           segments.delete(r.target);
@@ -196,20 +241,25 @@
           else if (n.nodeType === 3 && !n.parentElement && n.parentNode?.nodeType === 11) pending.add(n.parentNode);
         }
       }
-      if (!timer && pending.size) {
-        // Throttle: infinite feeds mutate constantly.
-        timer = setTimeout(() => {
-          timer = 0;
-          const roots = [...pending];
-          pending = new Set();
-          for (const el of roots) if (el.isConnected) collectWithin(el);
-        }, 600);
+      if (attrs && deferred.size && !attrTimer) {
+        attrTimer = setTimeout(() => {
+          attrTimer = 0;
+          retryDeferred(true);
+        }, 80);
+      }
+      if (pending.size) {
+        // New content is picked up in the same task that added it, before the
+        // browser paints it, so it is covered or protected from its first frame.
+        const roots = [...pending];
+        pending = new Set();
+        for (const el of roots) if (el.isConnected) collectWithin(el);
       }
     });
     mo.observe(document.body, MO_OPTIONS); // shadow roots are added to it as they are found
     collectWithin(document.body);
     for (const d of SWEEP_DELAYS) sweepTimers.push(setTimeout(sweep, d));
     addEventListener("scroll", onScroll, { passive: true });
+    addEventListener("scroll", catchUp, { passive: true, capture: true });
   }
 
   function stop() {
@@ -219,7 +269,10 @@
     clearTimeout(retryTimer);
     clearTimeout(scrollTimer);
     sweepTimers.splice(0).forEach(clearTimeout);
+    clearTimeout(attrTimer);
     removeEventListener("scroll", onScroll);
+    removeEventListener("scroll", catchUp, { capture: true });
+    ahead.clear();
     deferred.clear();
   }
 

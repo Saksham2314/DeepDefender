@@ -25,7 +25,7 @@ const check = async (name, fn) => {
     await fn();
     results.push(["PASS", name]);
   } catch (e) {
-    results.push(["FAIL", name, e.message.split("\n")[0]]);
+    results.push(["FAIL", name, e.message.split("\n").slice(0, 14).join(" ")]);
   }
 };
 
@@ -85,7 +85,7 @@ try {
   if (process.env.CDD_E2E_DEBUG) {
     sw.on("console", (m) => console.log(`[sw] ${m.type()}: ${m.text()}`));
     browser.on("targetcreated", async (t) => {
-      if (!t.url().includes("offscreen")) return;
+      if (!t.url().endsWith("offscreen.html")) return;
       const p = (await t.page()) ?? (await t.asPage?.());
       p?.on("console", (m) => console.log(`[offscreen] ${m.type()}: ${m.text()}`));
       p?.on("pageerror", (e) => console.log(`[offscreen] pageerror: ${e.message}`));
@@ -113,12 +113,36 @@ try {
   if (process.env.CDD_E2E_DEBUG) tab.on("console", (m) => /CDD/.test(m.text()) && console.log(`[page] ${m.text()}`));
   await tab.goto(`http://127.0.0.1:${PAGE_PORT}/`, { waitUntil: "load" });
 
-  await check("guardian overlay appears without blocking the page", async () => {
-    await tab.waitForFunction(() => document.querySelector("html > div[data-cdd-ui]"), { timeout: 8000 });
-    const pe = await tab.$eval("html > div[data-cdd-ui]", (n) => getComputedStyle(n).pointerEvents);
-    assert.equal(pe, "none");
+  await check("guardian screen covers the page while it is being checked", async () => {
+    await tab.waitForFunction(() => document.querySelector("[data-cdd-guardian]"), { timeout: 8000 });
+    const r = await tab.$eval("[data-cdd-guardian]", (n) => {
+      const b = n.getBoundingClientRect();
+      return { full: b.width >= innerWidth && b.height >= innerHeight, pe: getComputedStyle(n).pointerEvents };
+    });
+    assert.deepEqual(r, { full: true, pe: "auto" }); // opaque and not clickable-through until checked
   });
-  await sleep(1400);
+  await check("guardian removes itself once everything on screen is checked", async () => {
+    const t0 = Date.now();
+    await tab.waitForFunction(() => !document.querySelector("[data-cdd-guardian]"), { timeout: 20000 });
+    console.log(`    (guardian up for another ${Date.now() - t0} ms after the page loaded)`);
+    // by then the visible abuse is already concealed
+    assert.equal(await tab.$eval("#oag .cdd-oag", (n) => n.textContent), "chutiya");
+  });
+  await check("nothing on screen is left waiting (no covers once checked)", async () => {
+    await tab
+      .waitForFunction(() => ![...document.querySelectorAll(".cdd-pending")].some((n) => n.style.display !== "none"), { timeout: 30000 })
+      .catch(() => {});
+    const covers = await tab.$$eval(".cdd-pending", (ns) =>
+      ns
+        .filter((n) => n.style.display !== "none")
+        .map((n) => {
+          const r = n.getBoundingClientRect();
+          const under = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).find((e) => !e.closest("[data-cdd-ui]"));
+          return `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)} over <${under?.tagName.toLowerCase()} id=${under?.id}> "${(under?.textContent || "").trim().slice(0, 40)}"`;
+        }),
+    );
+    assert.deepEqual(covers, []);
+  });
   if (shotsDir) await tab.screenshot({ path: join(shotsDir, "ext_guardian.png") });
 
   await check("OAG: only the abusive word is wrapped (Roman script)", async () => {
@@ -153,6 +177,42 @@ try {
     await tab.waitForSelector("#swear .cdd-oag", { timeout: 15000 });
     assert.deepEqual(await tab.$$eval("#swear [data-cdd-wrap]", (ns) => ns.map((n) => [n.textContent, n.dataset.cddWrap])), [["fucking", "NAG"]]);
   });
+  await check("fast scroll far down: no unchecked abusive word is ever visible", async () => {
+    await tab.evaluate(() => document.getElementById("long").scrollIntoView({ block: "start" }));
+    const leaks = [];
+    for (let t = 0; t < 4000; t += 40) {
+      // Sample inside requestAnimationFrame: after scroll handlers, right before paint.
+      const found = await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => {
+        const covers = [...document.querySelectorAll(".cdd-pending")]
+          .filter((n) => n.style.display !== "none")
+          .map((n) => n.getBoundingClientRect());
+        const out = [];
+        for (const p of document.querySelectorAll("#long p")) {
+          const pr = p.getBoundingClientRect();
+          if (pr.bottom < 0 || pr.top > innerHeight) continue;
+          for (const node of p.childNodes) {
+            if (node.nodeType !== 3) continue; // wrapped words are already concealed
+            const i = node.data.indexOf("chutiya");
+            if (i < 0) continue;
+            const range = document.createRange();
+            range.setStart(node, i);
+            range.setEnd(node, i + 7);
+            const w = range.getBoundingClientRect();
+            const covered = covers.some((c) => c.left <= w.left + 1 && c.right >= w.right - 1 && c.top <= w.top + 1 && c.bottom >= w.bottom - 1);
+            if (!covered) out.push(p.textContent.slice(0, 20));
+          }
+        }
+        resolve(out);
+      })));
+      leaks.push(...found);
+      await sleep(40);
+    }
+    assert.deepEqual([...new Set(leaks)], []);
+    // and once checked, the words are concealed and the covers are gone
+    await tab.waitForFunction(() => [...document.querySelectorAll("#long p")].filter((p) => { const r = p.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && p.textContent.includes("chutiya"); }).every((p) => p.querySelector(".cdd-oag")), { timeout: 15000 });
+    await tab.evaluate(() => scrollTo(0, 0));
+    await sleep(300);
+  });
   await check("NAG: untouched", async () => {
     assert.equal(await tab.$$eval("#nag [data-cdd-wrap], #nag .cdd-chip", (ns) => ns.length), 0);
   });
@@ -177,9 +237,6 @@ try {
     assert.equal(await tab.$eval("#oag .cdd-oag", (n) => n.dataset.cddRevealed), "true");
     await tab.click("#oag .cdd-chip");
     assert.equal(await tab.$eval("#oag .cdd-oag", (n) => n.dataset.cddRevealed ?? null), null);
-  });
-  await check("guardian overlay removes itself", async () => {
-    await tab.waitForFunction(() => !document.querySelector("html > div[data-cdd-ui]"), { timeout: 8000 });
   });
   if (shotsDir) await tab.screenshot({ path: join(shotsDir, "ext_page.png") });
 

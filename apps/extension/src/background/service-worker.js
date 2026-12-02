@@ -9,7 +9,7 @@
 //   chrome.storage.session  accessToken, user, settings (cleared when the browser closes)
 
 import { api, ApiError, clearAuth, getApiBase, setApiBase, storeTokens } from "./api.js";
-import { classifyImageUrls, recognizeRegions, warmUp } from "./ocr.js";
+import { analyzeImageUrls, recognizeRegions, warmUp } from "./ocr.js";
 
 const EXT_VERSION = chrome.runtime.getManifest().version;
 
@@ -59,7 +59,22 @@ async function heartbeat() {
 async function refreshSettings() {
   const settings = await api("/settings");
   await chrome.storage.session.set({ settings, settingsAt: Date.now() });
+  await cacheShield(settings);
   return settings;
+}
+
+/* A small snapshot that content scripts read at document_start, before any
+ * network round trip, to decide whether to hide the page until it is checked. */
+async function cacheShield(settings) {
+  await chrome.storage.local.set({
+    cddShield: settings
+      ? {
+          on: !!settings.protection_enabled,
+          excluded: settings.excluded_domains || [],
+          guardian: !!settings.guardian_enabled && !settings.reduced_motion,
+        }
+      : { on: false },
+  });
 }
 
 async function getSettings() {
@@ -110,6 +125,7 @@ const handlers = {
   },
   async "auth:logout"() {
     await logout();
+    await cacheShield(null);
     return {};
   },
   async "status:get"() {
@@ -122,6 +138,7 @@ const handlers = {
   async "settings:update"({ patch }) {
     const settings = await api("/settings", { method: "PATCH", body: patch });
     await chrome.storage.session.set({ settings, settingsAt: Date.now() });
+    await cacheShield(settings);
     // Tell open tabs (e.g. protection switched off -> unwrap).
     for (const tabId of tabs.keys()) chrome.tabs.sendMessage(tabId, { type: "settings:changed", settings }).catch(() => {});
     return { settings };
@@ -186,10 +203,12 @@ const handlers = {
     return { regions: await recognizeRegions(sender.tab.windowId, regions, viewport) };
   },
 
-  async "images:classify"({ items }) {
+  async "images:analyze"({ items }) {
     const settings = await getSettings();
-    if (settings.block_explicit_images === false) return { results: [], reason: "disabled" };
-    return { results: await classifyImageUrls(items) };
+    const ocr = settings.ocr_enabled !== false;
+    const nsfw = settings.block_explicit_images !== false;
+    if (!ocr && !nsfw) return { results: [], reason: "disabled" };
+    return { results: await analyzeImageUrls(items.map((it) => ({ ...it, ocr: ocr && it.ocr !== false, nsfw }))) };
   },
 };
 
