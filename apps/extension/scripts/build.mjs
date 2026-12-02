@@ -69,4 +69,26 @@ try {
   console.warn("[build] tesseract.js not installed; OCR fallback will report itself unavailable.");
 }
 
+// Local 18+ image classifier: TensorFlow.js + NSFWJS (MobileNetV2), all offline.
+try {
+  const nsfwDir = join(dist, "vendor/nsfw");
+  // (nsfwjs does not export its package.json, so look the folders up directly)
+  const pkgDir = (name) => {
+    const dir = require.resolve.paths(name).map((p) => join(p, name)).find((d) => existsSync(join(d, "package.json")));
+    if (!dir) throw new Error(`${name} not installed`);
+    return dir;
+  };
+  const tfDir = pkgDir("@tensorflow/tfjs");
+  const njsDir = pkgDir("nsfwjs");
+  mkdirSync(nsfwDir, { recursive: true });
+  cpSync(join(tfDir, "dist/tf.min.js"), join(nsfwDir, "tf.min.js"));
+  cpSync(join(njsDir, "dist/browser/nsfwjs.min.js"), join(nsfwDir, "nsfwjs.min.js"));
+  for (const f of readdirSync(join(njsDir, "dist/models/mobilenet_v2"))) {
+    cpSync(join(njsDir, "dist/models/mobilenet_v2", f), join(nsfwDir, f));
+  }
+  console.log("[build] image classifier vendored (MobileNetV2).");
+} catch {
+  console.warn("[build] nsfwjs / @tensorflow/tfjs not installed; 18+ image blurring will report itself unavailable.");
+}
+
 console.log(`[build] extension v${pkg.version} -> ${dist}`);

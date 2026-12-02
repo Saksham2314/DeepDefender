@@ -50,7 +50,8 @@
         collectWithin(e.target, true);
       }
     },
-    { rootMargin: "400px 0px" },
+    // Scan ahead: text within ~2 screens of the viewport is classified before it is scrolled to.
+    { rootMargin: "1500px 0px" },
   );
 
   /* Open shadow roots (web components, e.g. Reddit's sidebars) are walked and
@@ -78,6 +79,7 @@
         if (node.nodeType === 1) {
           if (SKIP_TAGS.has(node.tagName) || node.hasAttribute("data-cdd-ui")) return NodeFilter.FILTER_REJECT;
           if (node.shadowRoot && !shadowRoots.has(node.shadowRoot)) found.push(node.shadowRoot);
+          if (node.tagName === "IMG") cdd.images?.found(node);
           return NodeFilter.FILTER_SKIP; // descend, but don't yield elements
         }
         if (segments.has(node) || cdd.owned.has(node)) return NodeFilter.FILTER_REJECT;
@@ -163,7 +165,7 @@
 
   function inViewport(el) {
     const r = el.getBoundingClientRect();
-    return r.bottom >= -200 && r.top <= innerHeight + 400 && r.width > 0 && r.height > 0;
+    return r.bottom >= -400 && r.top <= innerHeight + 600 && r.width > 0 && r.height > 0;
   }
 
   let mo = null;

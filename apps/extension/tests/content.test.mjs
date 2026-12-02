@@ -63,3 +63,11 @@ test("OCR span maps onto the union of the covered word boxes", () => {
   assert.equal(two.x1, 0.7);
   assert.equal(cdd.ocr.boxForSpan(line, { start: 100, end: 105 }), null);
 });
+
+test("18+ image decision from local classifier scores", () => {
+  assert.equal(cdd.isExplicit(null), false);
+  assert.equal(cdd.isExplicit({ neutral: 0.9, drawing: 0.08, porn: 0.01, hentai: 0.01, sexy: 0 }), false);
+  assert.equal(cdd.isExplicit({ porn: 0.3, hentai: 0.25, neutral: 0.45 }), true); // combined explicit mass
+  assert.equal(cdd.isExplicit({ sexy: 0.6, neutral: 0.4 }), false); // e.g. swimwear: not confident enough
+  assert.equal(cdd.isExplicit({ sexy: 0.8, neutral: 0.2 }), true);
+});

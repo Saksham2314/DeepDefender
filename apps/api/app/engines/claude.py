@@ -87,7 +87,7 @@ NAG (non-abusive): everything else, including:
 For OAG and CAG, list the exact parts that carry the abuse or ambiguity:
 - "quote" must be copied character-for-character from the segment (same script, spelling, spacing and case). Keep each quote as short as possible: the abusive word or phrase, not the whole sentence. Never paraphrase, translate or normalise.
 - "occurrence" is which occurrence of that exact quote you mean, counting from 1.
-- For NAG, list only plain swear words or vulgar words if there are any (category "profanity"), e.g. "fucking" in "fucking great", "fuckers" in "love you fuckers", "bc" or "chutiya" used as casual filler. Otherwise return an empty list. Listing them does not change the classification: casual profanity that is not aimed at anyone is still NAG.
+- For NAG, list only plain swear words, vulgar words and sexually explicit (18+) words if there are any (category "profanity"), e.g. "fucking" in "fucking great", "fuckers" in "love you fuckers", "bc" or "chutiya" used as casual filler, "shit", or explicit sexual terms ("porn", "nudes", "sex video", "chudai"). Otherwise return an empty list. Listing them does not change the classification: casual profanity or explicit vocabulary that is not aimed at anyone is still NAG. Ordinary words with an innocent meaning in context ("sex" as in gender on a form, "breast cancer", "kutta" for a pet dog) are not listed.
 - If you cannot point at specific words, return an empty list rather than quoting the whole segment.
 
 ## Other fields

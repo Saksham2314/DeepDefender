@@ -1,10 +1,9 @@
 "use client";
 
-import { Play, Volume2, VolumeX } from "lucide-react";
+import { Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Guardian, TAGLINE } from "@/components/guardian/Guardian";
 import { MaskedSpan } from "@/components/treatments/Masked";
-import { speakTagline } from "@/lib/voice";
 
 /**
  * Section 5: what the Chrome extension does, played inside a browser mock.
@@ -15,8 +14,6 @@ export function ExtensionDemo() {
   const root = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<"idle" | "guardian" | "protected">("idle");
   const [run, setRun] = useState(0);
-  const [muted, setMuted] = useState(true);
-  const [voiceNote, setVoiceNote] = useState<string | null>(null);
 
   // Start when scrolled into view (once).
   useEffect(() => {
@@ -46,14 +43,7 @@ export function ExtensionDemo() {
   const replay = () => {
     setRun((r) => r + 1);
     setPhase("guardian");
-    if (!muted) speak();
   };
-
-  const speak = () =>
-    speakTagline({
-      onBlocked: () => setVoiceNote("Audio was blocked by the browser. The caption shows the line instead."),
-      onStart: () => setVoiceNote(null),
-    });
 
   return (
     <div ref={root} className="reveal overflow-hidden rounded-md border border-line-strong bg-deep shadow-[0_40px_120px_-40px_rgba(59,130,246,0.35)]">
@@ -105,19 +95,6 @@ export function ExtensionDemo() {
         <button onClick={replay} className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.16em] text-mist hover:text-ink">
           <Play className="h-3.5 w-3.5" /> REPLAY ACTIVATION
         </button>
-        <button
-          onClick={() => {
-            const next = !muted;
-            setMuted(next);
-            if (!next) speak();
-          }}
-          className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.16em] text-mist hover:text-ink"
-          aria-pressed={!muted}
-        >
-          {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-          {muted ? "VOICE OFF" : "VOICE ON"}
-        </button>
-        {voiceNote && <span className="text-xs text-warn">{voiceNote}</span>}
         <span className="label-mono ml-auto">Illustrative replay · no data sent</span>
       </div>
     </div>

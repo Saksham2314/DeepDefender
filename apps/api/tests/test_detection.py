@@ -154,3 +154,9 @@ def test_mask_profanity_setting_defaults_on_and_persists(client, auth):
     assert client.get("/api/v1/settings", headers=auth).json()["mask_profanity"] is True
     assert client.patch("/api/v1/settings", json={"mask_profanity": False}, headers=auth).json()["mask_profanity"] is False
     assert client.get("/api/v1/settings", headers=auth).json()["mask_profanity"] is False
+
+
+def test_image_settings_default_on(client, auth):
+    s = client.get("/api/v1/settings", headers=auth).json()
+    assert s["ocr_enabled"] is True and s["block_explicit_images"] is True
+    assert client.patch("/api/v1/settings", json={"block_explicit_images": False}, headers=auth).json()["block_explicit_images"] is False

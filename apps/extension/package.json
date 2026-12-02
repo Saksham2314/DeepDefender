@@ -1,6 +1,6 @@
 {
   "name": "@cdd/extension",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "private": true,
   "description": "CodeMix DeepDefender Chrome extension (Manifest V3).",
   "type": "module",
@@ -14,6 +14,9 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@tensorflow/tfjs": "^4.22.0",
+    "buffer": "^6.0.3",
+    "nsfwjs": "^4.4.0",
     "puppeteer-core": "^25.19.0"
   }
 }

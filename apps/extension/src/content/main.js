@@ -1,14 +1,19 @@
 /* Orchestrator: session -> guardian (non-blocking) + extraction -> batched
- * detection -> treatments -> counters. Detection starts immediately; the
- * guardian animation never delays it. */
+ * detection -> treatments -> counters, plus local image protection (OCR of
+ * text in images, 18+ blurring).
+ *
+ * Runs at document_start: the session request goes out while the page is
+ * still loading, and scanning begins as soon as the DOM is parsed. The
+ * guardian animation never delays detection. */
 (() => {
   const cdd = globalThis.__cdd;
   if (cdd.started || window.top !== window) return;
   cdd.started = true;
 
-  const MAX_ITEMS = 30;
+  const MAX_ITEMS = 40; // the API's batch limit
   const MAX_CHARS = 9000;
-  const FLUSH_MS = 350;
+  const FLUSH_MS = 120;
+  const MAX_IN_FLIGHT = 4;
 
   let sessionId = null;
   let settings = null;
@@ -38,7 +43,7 @@
 
   async function flush() {
     flushTimer = 0;
-    if (!active || inFlight >= 2 || waiting.size === 0) {
+    if (!active || inFlight >= MAX_IN_FLIGHT || waiting.size === 0) {
       if (waiting.size) flushTimer = setTimeout(flush, FLUSH_MS);
       return;
     }
@@ -58,6 +63,7 @@
       items: batch.map(({ key, w }) => ({ id: key, text: w.text })),
     });
     inFlight--;
+    if (waiting.size && !flushTimer) flushTimer = setTimeout(flush, 0); // keep the pipeline full
     if (res.ok) {
       const byId = new Map(res.results.map((r) => [r.id, r]));
       const work = [];
@@ -104,26 +110,49 @@
     await cdd.sendMessage({ type: "session:report", sessionId, delta: d, ended, ocrUsed: ocrUsed || undefined });
   }
 
+  // ---- images: text inside them (OCR) and 18+ blurring, both local ----------
+  let ocrTimer = 0;
+  let ocrRunning = false;
+
+  function scheduleOcr(delay = 700) {
+    if (!active || !(settings?.ocr_enabled || settings?.block_explicit_images)) return;
+    clearTimeout(ocrTimer);
+    ocrTimer = setTimeout(runOcr, delay);
+  }
+
   async function runOcr() {
-    if (!settings?.ocr_enabled) return;
-    // Never screenshot while CDD's own overlay darkens the page.
-    await cdd.guardian.whenHidden();
-    const prefs = {
-      mode: settings.oag_masking_mode,
-      allowReveal: settings.allow_reveal !== false,
-      reducedMotion: !!settings.reduced_motion || cdd.prefersReducedMotion(),
-    };
+    if (ocrRunning) return scheduleOcr(800);
+    ocrRunning = true;
     try {
+      // Never screenshot while CDD's own overlay darkens the page.
+      await cdd.guardian.whenHidden();
+      const prefs = {
+        mode: settings.oag_masking_mode,
+        allowReveal: settings.allow_reveal !== false,
+        reducedMotion: !!settings.reduced_motion || cdd.prefersReducedMotion(),
+        maskProfanity: settings.mask_profanity !== false,
+        readText: settings.ocr_enabled !== false,
+        rateImages: settings.block_explicit_images !== false,
+      };
       const res = await cdd.ocr.scan({ sessionId, prefs, onConceal: () => delta.oag_concealed++ });
       if (res.status !== "skipped") ocrUsed = true;
-      if (res.status === "error") console.debug("[CDD] OCR unavailable:", res.reason);
+      if (res.status === "error") console.debug("[CDD] image analysis unavailable:", res.reason);
+      if (res.remaining) scheduleOcr(650); // more images on screen than one pass takes
     } catch (e) {
-      console.debug("[CDD] OCR pass failed:", e);
+      console.debug("[CDD] image pass failed:", e);
+    } finally {
+      ocrRunning = false;
     }
   }
 
+  const domReady = () =>
+    document.readyState === "loading"
+      ? new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true }))
+      : Promise.resolve();
+
   async function startProtection() {
-    const init = await cdd.sendMessage({ type: "content:init", url: location.href });
+    // The session request and the treatment styles load while the page is still parsing.
+    const [init] = await Promise.all([cdd.sendMessage({ type: "content:init", url: location.href }), cdd.renderer.prepare()]);
     if (!init.ok || !init.active) return;
     sessionId = init.sessionId;
     settings = init.settings;
@@ -133,21 +162,22 @@
       onConceal: () => delta.oag_concealed++,
       onReveal: () => delta.cag_revealed++,
     });
-
-    // 1) detection starts right away ...
-    await cdd.renderer.prepare();
-    cdd.extractor.start(enqueue);
-    // 2) ... while the guardian plays on top (non-blocking)
+    // The guardian can appear before the page has finished loading (it never blocks it).
     if (settings.guardian_enabled && !settings.reduced_motion) {
-      cdd.guardian.play({ voice: settings.guardian_voice_enabled, reducedMotion: settings.reduced_motion });
+      cdd.guardian.play({ reducedMotion: settings.reduced_motion });
     }
-    // 3) OCR fallback after the DOM pass has had a head start, then on scroll pauses
-    setTimeout(runOcr, 2500);
-    let ocrTimer = 0;
-    addEventListener("scroll", () => {
-      clearTimeout(ocrTimer);
-      ocrTimer = setTimeout(runOcr, 1500);
-    }, { passive: true });
+
+    await domReady();
+    if (!active) return;
+    // 1) images are rated as they load, text is classified right away ...
+    cdd.images.start(settings, { onFallback: () => scheduleOcr(500) });
+    cdd.extractor.start(enqueue);
+    // 2) ... and text inside images is read once they are on screen, then again
+    //    whenever new images load or scrolling stops.
+    scheduleOcr(300);
+    document.addEventListener("load", (e) => e.target?.tagName === "IMG" && scheduleOcr(700), true);
+    addEventListener("load", () => scheduleOcr(400), { once: true });
+    addEventListener("scroll", () => scheduleOcr(900), { passive: true });
 
     setInterval(() => void report(), 5000);
     addEventListener("pagehide", () => void report(true));
@@ -155,7 +185,9 @@
 
   function stopProtection() {
     active = false;
+    clearTimeout(ocrTimer);
     cdd.extractor.stop();
+    cdd.images.stop();
     cdd.renderer.unwrapAll();
     cdd.ocr.clear();
   }

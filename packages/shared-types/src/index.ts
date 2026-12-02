@@ -161,6 +161,8 @@ export interface UserSettings {
   ocr_enabled: boolean;
   /** Also black out plain swear words in otherwise harmless (NAG) text. */
   mask_profanity: boolean;
+  /** Blur images the extension's local classifier rates as 18+. */
+  block_explicit_images: boolean;
   store_history: boolean;
   excluded_domains: string[];
   updated_at: string;

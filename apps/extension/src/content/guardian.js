@@ -2,10 +2,9 @@
  *
  * Runs once per site per browser session when protection starts. It never
  * blocks the page: the overlay ignores pointer events except for its own
- * Mute / Skip controls, closes itself after ~4s, and detection has already
- * started underneath it. Captions are always shown (accessible text
- * equivalent); the spoken line comes from chrome.tts in the service worker
- * and is skipped when muted, disabled, or under reduced motion.
+ * Skip control, closes itself after ~4s, and detection has already started
+ * underneath it. It is silent (no voice) and is skipped when disabled or
+ * under reduced motion.
  */
 (() => {
   const cdd = globalThis.__cdd;
@@ -23,7 +22,7 @@
     return res.text();
   }
 
-  async function play({ voice = true, reducedMotion = false } = {}) {
+  async function play({ reducedMotion = false } = {}) {
     if (sessionStorage.getItem(SHOWN_KEY)) return;
     sessionStorage.setItem(SHOWN_KEY, "1");
     showing = true;
@@ -75,7 +74,6 @@
         <p class="line">${cdd.TAGLINE}</p>
         <div class="fig cdd-guardian" data-state="${reduced ? "settled" : "idle"}">${svgCache}</div>
         <div class="controls">
-          <button class="mute" type="button">${voice ? "MUTE" : "VOICE OFF"}</button>
           <button class="skip" type="button">SKIP</button>
         </div>
       </div>`;
@@ -87,7 +85,6 @@
     const close = () => {
       if (closed) return;
       closed = true;
-      cdd.sendMessage({ type: "guardian:stop" });
       stage.classList.add("off");
       stage.classList.remove("on");
       setTimeout(() => {
@@ -100,18 +97,11 @@
     const onKey = (e) => e.key === "Escape" && close();
     addEventListener("keydown", onKey, true);
     root.querySelector(".skip").addEventListener("click", close);
-    root.querySelector(".mute").addEventListener("click", (e) => {
-      cdd.sendMessage({ type: "guardian:stop" });
-      cdd.sendMessage({ type: "guardian:mute" });
-      e.currentTarget.textContent = "MUTED";
-    });
 
     requestAnimationFrame(() => {
       stage.classList.add("on");
       if (!reduced) requestAnimationFrame(() => (fig.dataset.state = "active"));
     });
-    // Speak in sync with the hand rising (~1.1s into the sequence).
-    if (voice) setTimeout(() => !closed && cdd.sendMessage({ type: "guardian:speak" }), reduced ? 200 : 1100);
     setTimeout(close, reduced ? 2600 : 4300);
   }
 

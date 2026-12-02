@@ -20,7 +20,7 @@ from app.services.activity import daily_row, get_user_session
 from app.services.spans import clamp01, resolve_spans
 
 # Bump when the moderation prompt/policy changes so cached verdicts expire.
-POLICY_VERSION = "2026-12-02.1"
+POLICY_VERSION = "2026-12-02.2"
 
 
 def _cache_key(engine_id: str, model: str | None, text: str) -> str:

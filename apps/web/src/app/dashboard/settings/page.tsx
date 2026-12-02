@@ -51,10 +51,11 @@ export default function SettingsPage() {
           <Panel title="Protection">
             <div className="divide-y divide-line">
               <Toggle checked={d.protection_enabled} onChange={(v) => update({ protection_enabled: v })} label="Protection enabled" description="Master switch for the extension on all devices." />
-              <Toggle checked={d.mask_profanity} onChange={(v) => update({ mask_profanity: v })} label="Hide all swear words" description="Also black out casual swearing that isn't aimed at anyone (like &ldquo;f***ing great&rdquo;). It still counts as harmless in your stats." />
+              <Toggle checked={d.mask_profanity} onChange={(v) => update({ mask_profanity: v })} label="Hide all swear & 18+ words" description="Also black out casual swearing and explicit words that aren't aimed at anyone (like &ldquo;f***ing great&rdquo;), in text and in images. It still counts as harmless in your stats." />
+              <Toggle checked={d.block_explicit_images} onChange={(v) => update({ block_explicit_images: v })} label="Blur 18+ images" description="Images rated explicit are blurred (click to reveal). Rated locally in your browser; images are never uploaded." />
               <Toggle checked={d.allow_reveal} onChange={(v) => update({ allow_reveal: v })} label="Allow reveal" description="Show a reveal control on concealed content." />
               <Toggle checked={d.remember_cag_dismissals} onChange={(v) => update({ remember_cag_dismissals: v })} label="Remember CAG dismissals" description="Dismissed CAG treatments stay dismissed for the browser session." />
-              <Toggle checked={d.ocr_enabled} onChange={(v) => update({ ocr_enabled: v })} label="OCR fallback" description="Also read text inside images and canvases, locally in your browser." />
+              <Toggle checked={d.ocr_enabled} onChange={(v) => update({ ocr_enabled: v })} label="Read text in images" description="Find abusive or swear words inside images (memes, screenshots) as pages load, locally in your browser." />
             </div>
           </Panel>
 
@@ -82,7 +83,6 @@ export default function SettingsPage() {
           <Panel title="Guardian">
             <div className="divide-y divide-line">
               <Toggle checked={d.guardian_enabled} onChange={(v) => update({ guardian_enabled: v })} label="Guardian activation" description="Show the hooded guardian when protection starts on a page." />
-              <Toggle checked={d.guardian_voice_enabled} onChange={(v) => update({ guardian_voice_enabled: v })} disabled={!d.guardian_enabled} label="Spoken tagline" description="The guardian speaks the tagline (captions always shown)." />
               <Toggle checked={d.reduced_motion} onChange={(v) => update({ reduced_motion: v })} label="Reduced motion" description="No glitch or activation animation; treatments apply instantly." />
             </div>
           </Panel>

@@ -83,7 +83,10 @@ class UserSettings(Base):
     guardian_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     guardian_voice_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     reduced_motion: Mapped[bool] = mapped_column(Boolean, default=False)
-    ocr_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Read text inside images (locally in the extension) on every page.
+    ocr_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
+    # Blur images the extension's local classifier rates as 18+.
+    block_explicit_images: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
     # Also black out plain swear words in otherwise harmless text (NAG stays NAG).
     mask_profanity: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
     store_history: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -32,6 +32,7 @@
         "content/shared.js",
         "content/extractor.js",
         "content/renderer.js",
+        "content/images.js",
         "content/guardian.js",
         "content/ocr.js",
         "content/main.js"
@@ -39,21 +40,15 @@
       "css": [
         "styles/content.css"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     }
   ],
   "permissions": [
     "storage",
-    "tts",
     "offscreen",
     "activeTab"
   ],
   "host_permissions": [
-    "https://codemix-deepdefender-api.vercel.app/*",
-    "http://localhost:8080/*",
-    "http://127.0.0.1:8080/*"
-  ],
-  "optional_host_permissions": [
     "<all_urls>"
   ],
   "web_accessible_resources": [

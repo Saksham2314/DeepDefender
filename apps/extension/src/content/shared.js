@@ -78,5 +78,16 @@
   /** Text nodes created or modified by CDD itself (never re-extracted). */
   const owned = new WeakSet();
 
-  globalThis.__cdd = { TAGLINE, cpToUtf16, hash, isMeaningful, chunk, sendMessage, prefersReducedMotion, owned };
+  /**
+   * Is an image 18+ according to the local classifier's scores
+   * ({porn, hentai, sexy, drawing, neutral}, each 0..1)?
+   * Porn/hentai together past one half, or a confident "sexy" rating.
+   */
+  function isExplicit(scores) {
+    if (!scores) return false;
+    const p = (scores.porn ?? 0) + (scores.hentai ?? 0);
+    return p >= 0.5 || (scores.sexy ?? 0) >= 0.75;
+  }
+
+  globalThis.__cdd = { TAGLINE, cpToUtf16, hash, isMeaningful, chunk, sendMessage, prefersReducedMotion, owned, isExplicit };
 })();

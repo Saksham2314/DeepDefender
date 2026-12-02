@@ -5,11 +5,11 @@
 // server-side under the user's CDD account.
 //
 // Storage:
-//   chrome.storage.local    apiBase, refreshToken, deviceId, muted
+//   chrome.storage.local    apiBase, refreshToken, deviceId
 //   chrome.storage.session  accessToken, user, settings (cleared when the browser closes)
 
 import { api, ApiError, clearAuth, getApiBase, setApiBase, storeTokens } from "./api.js";
-import { recognizeRegions } from "./ocr.js";
+import { classifyImageUrls, recognizeRegions, warmUp } from "./ocr.js";
 
 const EXT_VERSION = chrome.runtime.getManifest().version;
 
@@ -102,31 +102,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 // --------------------------------------------------------------------------
-// guardian voice (chrome.tts: no page autoplay restrictions)
-// --------------------------------------------------------------------------
-const TAGLINE = "The internet is unfiltered, but your experience doesn't have to be.";
-
-async function speak() {
-  const { muted } = await chrome.storage.local.get("muted");
-  if (muted) return;
-  const voices = await new Promise((r) => chrome.tts.getVoices(r));
-  const en = voices.filter((v) => (v.lang || "").toLowerCase().startsWith("en"));
-  const prefer = [/male/i, /david/i, /daniel/i, /guy/i, /george/i, /james/i, /ryan/i, /mark/i];
-  let voice = null;
-  for (const re of prefer) {
-    voice = en.find((v) => re.test(v.voiceName) && !/female/i.test(v.voiceName));
-    if (voice) break;
-  }
-  chrome.tts.speak(TAGLINE, {
-    voiceName: (voice ?? en[0])?.voiceName,
-    rate: 0.86,
-    pitch: 0.62,
-    volume: 1,
-    enqueue: false,
-  });
-}
-
-// --------------------------------------------------------------------------
 // message router
 // --------------------------------------------------------------------------
 const handlers = {
@@ -170,6 +145,8 @@ const handlers = {
     if ((settings.excluded_domains || []).includes(host)) return { active: false, reason: "excluded", settings };
     const { deviceId } = await chrome.storage.local.get("deviceId");
     const session = await api("/protection/sessions", { method: "POST", body: { url: `https://${host}/`, device_id: deviceId ?? null } });
+    // Get local image analysis ready while the page loads (no-op once loaded).
+    warmUp({ text: settings.ocr_enabled !== false, images: settings.block_explicit_images !== false }).catch(() => {});
     if (sender.tab?.id != null) {
       tabs.set(sender.tab.id, { sessionId: session.id, host, oag: 0, cag: 0, nag: 0, concealed: 0, revealed: 0 });
       badge(sender.tab.id);
@@ -203,27 +180,16 @@ const handlers = {
 
   async "ocr:recognize"({ regions, viewport }, sender) {
     const settings = await getSettings();
-    if (!settings.ocr_enabled) return { regions: [], reason: "disabled" };
+    if (!settings.ocr_enabled && !settings.block_explicit_images) return { regions: [], reason: "disabled" };
     const granted = await chrome.permissions.contains({ origins: ["<all_urls>"] });
     if (!granted) return { regions: [], reason: "permission_required" };
     return { regions: await recognizeRegions(sender.tab.windowId, regions, viewport) };
   },
 
-  async "guardian:speak"() {
-    await speak();
-    return {};
-  },
-  async "guardian:stop"() {
-    chrome.tts.stop();
-    return {};
-  },
-  async "guardian:mute"() {
-    await chrome.storage.local.set({ muted: true });
-    return {};
-  },
-  async "guardian:unmute"() {
-    await chrome.storage.local.set({ muted: false });
-    return {};
+  async "images:classify"({ items }) {
+    const settings = await getSettings();
+    if (settings.block_explicit_images === false) return { results: [], reason: "disabled" };
+    return { results: await classifyImageUrls(items) };
   },
 };
 

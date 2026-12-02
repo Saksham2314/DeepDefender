@@ -1,6 +1,7 @@
 /* OCR fallback (content side).
  *
- * For text the DOM cannot provide (text inside images and canvases):
+ * For what the DOM cannot provide (text inside images and canvases; 18+
+ * rating of images the extension cannot fetch by URL):
  *  1. pick visible candidate <img>/<canvas> elements (minimum size, in viewport)
  *  2. ask the service worker to capture + OCR just those regions locally
  *  3. validate that nothing moved while OCR ran (scroll, rect, viewport, zoom)
@@ -15,22 +16,35 @@
   const MIN_W = 120;
   const MIN_H = 48;
   const done = new WeakSet();
+  const emptyTries = new WeakMap(); // el -> passes that found no text (it may not have been painted yet)
   const overlays = []; // {el, box, node}
   let layer = null;
   let rafPending = false;
 
-  function candidates() {
-    const out = [];
+  const PER_PASS = 6;
+
+  /** On-screen images/canvases still to analyse: {els, more}. */
+  function candidates(prefs) {
+    const els = [];
+    let more = false;
     for (const el of document.querySelectorAll("img, canvas")) {
       if (done.has(el) || el.closest("[data-cdd-ui]")) continue;
+      if (el.tagName === "IMG" && (!el.complete || !el.naturalWidth)) continue; // not painted yet: next pass
+      const status = cdd.images?.statusOf(el);
+      if (status === "explicit") continue; // already blurred
+      const needsRating = prefs.rateImages && (el.tagName === "CANVAS" || status === "fallback");
+      if (!prefs.readText && !needsRating) continue;
       const r = el.getBoundingClientRect();
       if (r.width < MIN_W || r.height < MIN_H) continue;
       if (r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) continue;
       if (getComputedStyle(el).visibility === "hidden") continue;
-      out.push(el);
-      if (out.length >= 6) break;
+      if (els.length >= PER_PASS) {
+        more = true;
+        break;
+      }
+      els.push({ el, needsRating });
     }
-    return out;
+    return { els, more };
   }
 
   const snapshot = (el) => {
@@ -45,7 +59,7 @@
     layer = document.createElement("div");
     layer.setAttribute("data-cdd-ui", "");
     layer.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none;";
-    document.body.appendChild(layer);
+    (document.body ?? document.documentElement).appendChild(layer);
     addEventListener("scroll", schedule, { passive: true, capture: true });
     addEventListener("resize", schedule, { passive: true });
     return layer;
@@ -120,11 +134,11 @@
    * @param {{sessionId:string, prefs:object, onConceal:()=>void}} ctx
    */
   async function scan(ctx) {
-    const els = candidates();
+    const { els, more } = candidates(ctx.prefs);
     if (!els.length) return { status: "skipped", reason: "no_candidates", concealed: 0 };
     const before = { sx: scrollX, sy: scrollY, vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio };
-    const rects = new Map(els.map((el, i) => [String(i), { el, rect: snapshot(el) }]));
-    const regions = [...rects].map(([id, { rect }]) => ({ id, ...rect }));
+    const rects = new Map(els.map(({ el, needsRating }, i) => [String(i), { el, needsRating, rect: snapshot(el) }]));
+    const regions = [...rects].map(([id, { rect, needsRating }]) => ({ id, ...rect, nsfw: needsRating, text: ctx.prefs.readText }));
     const res = await cdd.sendMessage({ type: "ocr:recognize", regions, viewport: { w: innerWidth, h: innerHeight } });
     if (!res.ok) return { status: "error", reason: res.error?.message ?? "ocr_failed", concealed: 0 };
     if (res.reason) return { status: "skipped", reason: res.reason, concealed: 0 };
@@ -135,11 +149,20 @@
 
     const items = [];
     const lineRefs = new Map();
+    let retry = false;
     for (const reg of res.regions) {
       const ref = rects.get(reg.id);
       if (!ref) continue;
       if (!stable || !same(ref.rect, snapshot(ref.el))) continue; // stale: try again next pass
-      done.add(ref.el); // recognised once; images are not re-scanned
+      const tries = emptyTries.get(ref.el) ?? 0;
+      if (ctx.prefs.readText && !reg.lines.length && tries < 2) {
+        // No text found: the screenshot may have been taken before the image was painted.
+        emptyTries.set(ref.el, tries + 1);
+        retry = true;
+      } else {
+        done.add(ref.el); // recognised; images are not re-scanned
+      }
+      if (ref.needsRating && reg.nsfw) cdd.images?.decide(ref.el, reg.nsfw);
       reg.lines.forEach((line, i) => {
         if (!cdd.isMeaningful(line.text)) return;
         const id = `ocr:${reg.id}:${i}`;
@@ -147,18 +170,21 @@
         lineRefs.set(id, { el: ref.el, line });
       });
     }
-    if (!items.length) return { status: stable ? "done" : "skipped", reason: stable ? undefined : "layout_changed", concealed: 0 };
+    if (!items.length) return { status: stable ? "done" : "skipped", reason: stable ? undefined : "layout_changed", concealed: 0, remaining: more || !stable || retry };
 
     const det = await cdd.sendMessage({ type: "detect:batch", items: items.slice(0, 40), sessionId: ctx.sessionId, source: "extension_ocr" });
     if (!det.ok) return { status: "error", reason: det.error?.message ?? "detection_failed", concealed: 0 };
     let concealed = 0;
     for (const r of det.results) {
-      if (r.classification === "NAG") continue;
+      // Harmless text in an image is only touched for plain swear words, if the user asked.
+      const swearOnly = r.classification === "NAG";
+      if (swearOnly && !ctx.prefs.maskProfanity) continue;
       const ref = lineRefs.get(r.id);
       for (const span of r.detected_spans) {
+        if (swearOnly && span.category !== "profanity") continue;
         const box = boxForSpan(ref.line, span);
         if (!box) continue;
-        drawOverlay(ref.el, box, r.classification, ctx.prefs);
+        drawOverlay(ref.el, box, swearOnly ? "OAG" : r.classification, ctx.prefs);
         if (r.classification === "OAG") {
           concealed++;
           ctx.onConceal();
@@ -166,7 +192,7 @@
       }
     }
     position();
-    return { status: "done", concealed };
+    return { status: "done", concealed, remaining: more || retry };
   }
 
   function clear() {

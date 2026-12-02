@@ -25,6 +25,8 @@
     <div contenteditable="true" id="ce">mera draft: tu chutiya hai</div>
 
     <img id="meme" width="520" height="140" alt="meme" />
+    <img id="meme2" width="520" height="140" alt="meme with casual swearing" />
+    <a href="#navigated"><img id="adult" width="300" height="200" alt="cdd-e2e-explicit" /></a>
     <div id="feed"></div>
     <!-- A web component that renders its content inside a shadow root, after load (like Reddit's sidebars). -->
     <recent-posts id="sidebar"></recent-posts>
@@ -45,6 +47,14 @@
       g.font = "bold 84px Arial, sans-serif";
       g.fillText("tu ekdum chutiya", 40, 170);
       document.getElementById("meme").src = c.toDataURL("image/png");
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = "#000";
+      g.fillText("what a fucking day", 40, 170);
+      document.getElementById("meme2").src = c.toDataURL("image/png");
+      g.fillStyle = "#c9a27e";
+      g.fillRect(0, 0, c.width, c.height);
+      document.getElementById("adult").src = c.toDataURL("image/png"); // stands in for an 18+ image (see e2e patch)
 
       // Late-arriving comment (dynamic content).
       setTimeout(() => {

@@ -41,8 +41,8 @@ async function render() {
   $("engine").textContent = st.engine?.status === "active" ? `Claude · ${st.engine.model}` : "Engine not configured on server";
   $("t-protection").checked = s.protection_enabled;
   $("t-ocr").checked = s.ocr_enabled;
-  const { muted } = await chrome.storage.local.get("muted");
-  $("t-voice").checked = s.guardian_voice_enabled && !muted;
+  $("t-swear").checked = s.mask_profanity !== false;
+  $("t-nsfw").checked = s.block_explicit_images !== false;
   $("who").textContent = `Signed in as ${st.user?.email ?? ""}`;
 
   const tab = await activeTab();
@@ -83,22 +83,9 @@ async function update(patch) {
 
 $("t-protection").addEventListener("change", (e) => update({ protection_enabled: e.target.checked }));
 
-$("t-voice").addEventListener("change", async (e) => {
-  await send({ type: e.target.checked ? "guardian:unmute" : "guardian:mute" });
-  if (e.target.checked) await update({ guardian_voice_enabled: true });
-});
-
-$("t-ocr").addEventListener("change", async (e) => {
-  if (e.target.checked) {
-    // Screen capture of the visible tab needs this optional permission.
-    const granted = await chrome.permissions.request({ origins: ["<all_urls>"] });
-    if (!granted) {
-      e.target.checked = false;
-      return showError($("app-error"), { message: "OCR needs permission to capture visible pages." });
-    }
-  }
-  await update({ ocr_enabled: e.target.checked });
-});
+$("t-ocr").addEventListener("change", (e) => update({ ocr_enabled: e.target.checked }));
+$("t-swear").addEventListener("change", (e) => update({ mask_profanity: e.target.checked }));
+$("t-nsfw").addEventListener("change", (e) => update({ block_explicit_images: e.target.checked }));
 
 $("open-dashboard").addEventListener("click", async (e) => {
   e.preventDefault();

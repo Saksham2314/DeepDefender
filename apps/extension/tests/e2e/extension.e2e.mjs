@@ -29,13 +29,19 @@ const check = async (name, fn) => {
   }
 };
 
-// 1) test build: optional capture permission pre-granted so OCR needs no prompt
+// 1) test build (the manifest already grants all sites; kept as a copy so tests never touch dist)
 const e2eDist = join(extRoot, "dist-e2e");
 rmSync(e2eDist, { recursive: true, force: true });
 cpSync(join(extRoot, "dist"), e2eDist, { recursive: true });
 const manifest = JSON.parse(readFileSync(join(e2eDist, "manifest.json"), "utf8"));
 manifest.host_permissions = [...manifest.host_permissions, "<all_urls>"];
 writeFileSync(join(e2eDist, "manifest.json"), JSON.stringify(manifest, null, 2));
+// Test-only: treat one harmless fixture image as 18+ so the blur/reveal path is exercised
+// without putting explicit material in the repository. The shipping build is untouched.
+const imagesJs = join(e2eDist, "content/images.js");
+const patched = readFileSync(imagesJs, "utf8").replace("if (cdd.isExplicit(scores)) {", 'if (cdd.isExplicit(scores) || el.alt === "cdd-e2e-explicit") {');
+if (!patched.includes("cdd-e2e-explicit")) throw new Error("e2e: could not patch images.js");
+writeFileSync(imagesJs, patched);
 
 // 2) API (test engine) + test page
 const py = join(repo, "apps/api/.venv/Scripts/python.exe");
@@ -188,6 +194,34 @@ try {
       },
       { timeout: 60000 },
     );
+  });
+  await check("casual swear word inside an image is blacked out (Hide all swear words)", async () => {
+    await tab.waitForFunction(
+      () => {
+        const img = document.querySelector("#meme2").getBoundingClientRect();
+        return [...document.querySelectorAll("div.cdd-oag[data-cdd-ui]")].some((o) => {
+          const r = o.getBoundingClientRect();
+          return r.width > 4 && r.left >= img.left - 2 && r.right <= img.right + 2 && r.top >= img.top - 2 && r.bottom <= img.bottom + 2;
+        });
+      },
+      { timeout: 60000 },
+    );
+  });
+  await check("images are rated by the local 18+ classifier (harmless image stays visible)", async () => {
+    await tab.waitForFunction(() => document.querySelector("#meme")?.getAttribute("data-cdd-img") === "safe", { timeout: 60000 });
+    assert.equal(await tab.$eval("#meme", (n) => getComputedStyle(n).filter), "none");
+  });
+  await check("18+ image is blurred in place, and the first click reveals it without following the link", async () => {
+    await tab.waitForFunction(() => document.querySelector("#adult")?.getAttribute("data-cdd-img") === "explicit", { timeout: 60000 });
+    const before = await tab.$eval("#adult", (n) => ({ filter: getComputedStyle(n).filter, w: n.getBoundingClientRect().width }));
+    assert.match(before.filter, /blur\(28px\)/);
+    assert.equal(before.w, 300); // layout unchanged
+    const url = tab.url();
+    await tab.$eval("#adult", (n) => n.scrollIntoView({ block: "center" }));
+    await tab.click("#adult");
+    await sleep(300);
+    assert.equal(tab.url(), url, "the click must not navigate");
+    assert.equal(await tab.$eval("#adult", (n) => [n.getAttribute("data-cdd-img"), getComputedStyle(n).filter].join("|")), "revealed|none");
   });
   await check("OCR overlay is an opaque redaction once settled", async () => {
     await sleep(700);

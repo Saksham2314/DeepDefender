@@ -58,6 +58,7 @@ class SettingsOut(BaseModel):
     reduced_motion: bool
     ocr_enabled: bool
     mask_profanity: bool
+    block_explicit_images: bool
     store_history: bool
     excluded_domains: list[str]
     updated_at: datetime
@@ -76,6 +77,7 @@ class SettingsPatch(BaseModel):
     reduced_motion: bool | None = None
     ocr_enabled: bool | None = None
     mask_profanity: bool | None = None
+    block_explicit_images: bool | None = None
     store_history: bool | None = None
     excluded_domains: list[str] | None = Field(None, max_length=200)
 
