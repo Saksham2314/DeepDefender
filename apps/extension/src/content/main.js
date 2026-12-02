@@ -86,7 +86,7 @@
   function applyMany(work) {
     const byNode = new Map();
     for (const w of work) {
-      if (w.result.classification === "NAG") continue;
+      if (w.result.classification === "NAG" && !(settings?.mask_profanity !== false && w.result.detected_spans?.length)) continue;
       byNode.set(w.node, [...(byNode.get(w.node) ?? []), w]);
     }
     for (const [node, ws] of byNode) {
@@ -135,6 +135,7 @@
     });
 
     // 1) detection starts right away ...
+    await cdd.renderer.prepare();
     cdd.extractor.start(enqueue);
     // 2) ... while the guardian plays on top (non-blocking)
     if (settings.guardian_enabled && !settings.reduced_motion) {
@@ -162,6 +163,7 @@
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type !== "settings:changed") return;
     settings = msg.settings;
+    cdd.renderer.configure(settings, {});
     if (!settings.protection_enabled && active) stopProtection();
   });
 

@@ -20,7 +20,7 @@ from app.services.activity import daily_row, get_user_session
 from app.services.spans import clamp01, resolve_spans
 
 # Bump when the moderation prompt/policy changes so cached verdicts expire.
-POLICY_VERSION = "2026-12-01.1"
+POLICY_VERSION = "2026-12-02.1"
 
 
 def _cache_key(engine_id: str, model: str | None, text: str) -> str:
@@ -83,7 +83,10 @@ def analyze(
     results: list[BatchItemResult] = []
     for item_id, text in items:
         v = verdicts[item_id]
-        spans = resolve_spans(text, v.spans) if v.classification != "NAG" else []
+        # NAG keeps only plain swear words (the extension may black those out
+        # when the user asks for it); everything else about it stays harmless.
+        raw = v.spans if v.classification != "NAG" else [sp for sp in v.spans if sp.category == "profanity"]
+        spans = resolve_spans(text, raw)
         results.append(BatchItemResult(
             id=item_id,
             request_id=str(uuid.uuid4()),

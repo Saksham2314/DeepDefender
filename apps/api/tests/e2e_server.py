@@ -35,6 +35,7 @@ from app.main import app  # noqa: E402
 
 OAG_WORDS = ["chutiya", "madarchod", "bhosdike"]
 CAG_PHRASES = ["nobel prize de do", "waqt sabka aata hai"]
+SWEAR_WORDS = ["fucking"]  # casual profanity: NAG, but the word is reported as a "profanity" span
 
 
 class KeywordTestEngine:
@@ -57,7 +58,8 @@ class KeywordTestEngine:
                 spans = [RawSpan("sarcasm", 0.7, quote=p) for p in cag]
                 out.append(RawVerdict(it.id, "CAG", 0.7, "sarcasm", "test", spans))
             else:
-                out.append(RawVerdict(it.id, "NAG", 0.9, "none", "test", []))
+                spans = [RawSpan("profanity", 0.9, quote=w) for w in SWEAR_WORDS if w in low]
+                out.append(RawVerdict(it.id, "NAG", 0.9, "profanity" if spans else "none", "test", spans))
         return out
 
 

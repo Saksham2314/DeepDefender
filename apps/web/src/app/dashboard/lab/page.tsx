@@ -140,7 +140,8 @@ function ResultView({ result, text, replay }: { result: DetectionResult; text: s
     const b = codePointToUtf16Offset(text, s.end);
     if (a > cursor) pieces.push(text.slice(cursor, a));
     pieces.push(
-      result.classification === "OAG" ? (
+      // OAG spans, and swear words in NAG text (hidden when "Hide all swear words" is on), are blacked out.
+      result.classification !== "CAG" ? (
         <MaskedSpan key={`${i}-${replay}`} kind="OAG" text={text.slice(a, b)} replayKey={replay} />
       ) : (
         <MaskedSpan key={i} kind="CAG" text={text.slice(a, b)} />

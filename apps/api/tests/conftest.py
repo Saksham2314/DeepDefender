@@ -51,6 +51,9 @@ class FakeEngine:
                 out.append(RawVerdict(it.id, "CAG", 0.7, "sarcasm", "Mocking praise.",
                                       [RawSpan("sarcasm", 0.7, quote="नोबेल प्राइज़"),
                                        RawSpan("sarcasm", 0.4, quote="nobel", occurrence=5)]))
+            elif "fucking" in t.lower():
+                out.append(RawVerdict(it.id, "NAG", 0.8, "profanity", "Casual swearing, not aimed at anyone.",
+                                      [RawSpan("profanity", 0.9, quote="fucking"), RawSpan("ambiguous", 0.3, quote="great")]))
             else:
                 out.append(RawVerdict(it.id, "NAG", 0.97, "none", "Ordinary text.", [RawSpan("ambiguous", 0.2, quote="x")]))
         return out

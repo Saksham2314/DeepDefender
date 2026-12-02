@@ -60,7 +60,8 @@
     {
       "resources": [
         "assets/guardian.svg",
-        "styles/guardian.css"
+        "styles/guardian.css",
+        "styles/content.css"
       ],
       "matches": [
         "http://*/*",

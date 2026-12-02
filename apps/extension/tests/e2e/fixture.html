@@ -15,6 +15,7 @@
     <div class="c" id="nag">Kohli ki batting kya mast thi bhai, full paisa vasool!</div>
     <div class="c" id="cag">Wah umpire, isko toh seedha nobel prize de do 🙃</div>
     <div class="c" id="oag">Abe chup kar, tu ekdum chutiya hai aur tera dost bhi.</div>
+    <div class="c" id="swear">what a fucking brilliant innings yaar</div>
     <div class="c" id="deva">भाई 😂 तू बहुत बड़ा chutiya है</div>
 
     <form>
@@ -25,6 +26,8 @@
 
     <img id="meme" width="520" height="140" alt="meme" />
     <div id="feed"></div>
+    <!-- A web component that renders its content inside a shadow root, after load (like Reddit's sidebars). -->
+    <recent-posts id="sidebar"></recent-posts>
     <!-- Present from the start but hidden until the page "upgrades" it (as Reddit does
          with its web components): only its style changes, never its text. -->
     <div class="c" id="late" style="visibility: hidden">Upgraded later: tu bada chutiya nikla</div>
@@ -49,6 +52,15 @@
       }, 2500);
 
       setTimeout(() => (document.getElementById("late").style.visibility = "visible"), 3000);
+
+      setTimeout(() => {
+        customElements.define("recent-posts", class extends HTMLElement {
+          connectedCallback() {
+            this.attachShadow({ mode: "open" }).innerHTML =
+              '<h3>Recent posts</h3><p id="sp" class="c">Sick chutiya throws cat into grinder</p>';
+          }
+        });
+      }, 1500);
     </script>
   </body>
 </html>

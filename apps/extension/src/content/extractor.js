@@ -16,9 +16,12 @@
     "TEXTAREA", "INPUT", "SELECT", "OPTION", "BUTTON", "CODE", "PRE", "KBD", "SAMP", "HEAD", "TITLE", "META",
   ]);
 
-  /** Is this element (or an ancestor) excluded from extraction? */
+  /** Parent element, crossing shadow-root boundaries (shadow root -> its host). */
+  const up = (n) => n.parentElement ?? n.parentNode?.host ?? null;
+
+  /** Is this element (or an ancestor, across shadow roots) excluded from extraction? */
   function excluded(el) {
-    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    for (let n = el; n && n.nodeType === 1; n = up(n)) {
       if (SKIP_TAGS.has(n.tagName)) return true;
       if (n.isContentEditable) return true;
       if (n.hasAttribute("data-cdd-ui") || n.hasAttribute("data-cdd-wrap")) return true;
@@ -50,11 +53,33 @@
     { rootMargin: "400px 0px" },
   );
 
-  /** Gather eligible text nodes under `root`. Visible ones are emitted, others observed. */
+  /* Open shadow roots (web components, e.g. Reddit's sidebars) are walked and
+   * observed like the document. */
+  const shadowRoots = new WeakSet();
+
+  function attachShadowRoot(sr) {
+    if (shadowRoots.has(sr) || excluded(sr.host)) return;
+    shadowRoots.add(sr);
+    mo?.observe(sr, MO_OPTIONS);
+    collectWithin(sr);
+  }
+
+  /** Gather eligible text nodes under `root` (an element or a shadow root). Visible ones are emitted, others observed. */
   function collectWithin(root, visibleNow = false) {
-    if (!root || root.nodeType !== 1 || excluded(root)) return;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    if (!root) return;
+    if (root.nodeType === 11) {
+      if (!root.host || excluded(root.host)) return;
+    } else if (root.nodeType !== 1 || excluded(root)) {
+      return;
+    }
+    const found = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
+        if (node.nodeType === 1) {
+          if (SKIP_TAGS.has(node.tagName) || node.hasAttribute("data-cdd-ui")) return NodeFilter.FILTER_REJECT;
+          if (node.shadowRoot && !shadowRoots.has(node.shadowRoot)) found.push(node.shadowRoot);
+          return NodeFilter.FILTER_SKIP; // descend, but don't yield elements
+        }
         if (segments.has(node) || cdd.owned.has(node)) return NodeFilter.FILTER_REJECT;
         const p = node.parentElement;
         if (!p || !cdd.isMeaningful(node.data)) return NodeFilter.FILTER_REJECT;
@@ -87,6 +112,7 @@
       batch.push(node);
     }
     if (batch.length) onVisible(batch);
+    for (const sr of found) attachShadowRoot(sr);
   }
 
   /* Hidden text, re-checked with backoff (about 25 s in total), and again
@@ -129,7 +155,10 @@
   let scrollTimer = 0;
   function onScroll() {
     clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(() => deferred.size && retryDeferred(true), 800);
+    scrollTimer = setTimeout(() => {
+      if (deferred.size) retryDeferred(true);
+      sweep();
+    }, 800);
   }
 
   function inViewport(el) {
@@ -140,12 +169,21 @@
   let mo = null;
   let pending = new Set();
   let timer = 0;
+  const MO_OPTIONS = { childList: true, subtree: true, characterData: true };
+
+  /* Components can attach their shadow root after the first scan without any
+   * observable DOM mutation, so sweep for new ones a few times and on scroll. */
+  const SWEEP_DELAYS = [1000, 3000, 6000, 12000, 25000];
+  const sweepTimers = [];
+  function sweep() {
+    if (mo) collectWithin(document.body);
+  }
 
   function start(callback) {
     onVisible = callback;
-    collectWithin(document.body);
     mo = new MutationObserver((records) => {
       for (const r of records) {
+        // (ShadowRoot.isConnected is true while its host is in the document.)
         if (r.type === "characterData" && r.target.parentElement && !cdd.owned.has(r.target)) {
           segments.delete(r.target);
           pending.add(r.target.parentElement);
@@ -153,6 +191,7 @@
         for (const n of r.addedNodes) {
           if (n.nodeType === 1 && !n.hasAttribute?.("data-cdd-ui") && !n.hasAttribute?.("data-cdd-wrap")) pending.add(n);
           else if (n.nodeType === 3 && !cdd.owned.has(n) && n.parentElement && !n.parentElement.hasAttribute("data-cdd-wrap")) pending.add(n.parentElement);
+          else if (n.nodeType === 3 && !n.parentElement && n.parentNode?.nodeType === 11) pending.add(n.parentNode);
         }
       }
       if (!timer && pending.size) {
@@ -165,7 +204,9 @@
         }, 600);
       }
     });
-    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    mo.observe(document.body, MO_OPTIONS); // shadow roots are added to it as they are found
+    collectWithin(document.body);
+    for (const d of SWEEP_DELAYS) sweepTimers.push(setTimeout(sweep, d));
     addEventListener("scroll", onScroll, { passive: true });
   }
 
@@ -175,6 +216,7 @@
     clearTimeout(timer);
     clearTimeout(retryTimer);
     clearTimeout(scrollTimer);
+    sweepTimers.splice(0).forEach(clearTimeout);
     removeEventListener("scroll", onScroll);
     deferred.clear();
   }

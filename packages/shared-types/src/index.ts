@@ -159,6 +159,8 @@ export interface UserSettings {
   guardian_voice_enabled: boolean;
   reduced_motion: boolean;
   ocr_enabled: boolean;
+  /** Also black out plain swear words in otherwise harmless (NAG) text. */
+  mask_profanity: boolean;
   store_history: boolean;
   excluded_domains: string[];
   updated_at: string;

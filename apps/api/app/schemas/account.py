@@ -57,6 +57,7 @@ class SettingsOut(BaseModel):
     guardian_voice_enabled: bool
     reduced_motion: bool
     ocr_enabled: bool
+    mask_profanity: bool
     store_history: bool
     excluded_domains: list[str]
     updated_at: datetime
@@ -74,6 +75,7 @@ class SettingsPatch(BaseModel):
     guardian_voice_enabled: bool | None = None
     reduced_motion: bool | None = None
     ocr_enabled: bool | None = None
+    mask_profanity: bool | None = None
     store_history: bool | None = None
     excluded_domains: list[str] | None = Field(None, max_length=200)
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timezone
 
+from sqlalchemy import true as sa_true
 from sqlalchemy import (
     JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, Index,
 )
@@ -83,6 +84,8 @@ class UserSettings(Base):
     guardian_voice_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     reduced_motion: Mapped[bool] = mapped_column(Boolean, default=False)
     ocr_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Also black out plain swear words in otherwise harmless text (NAG stays NAG).
+    mask_profanity: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
     store_history: Mapped[bool] = mapped_column(Boolean, default=True)
     excluded_domains: Mapped[list] = mapped_column(JSON, default=list)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

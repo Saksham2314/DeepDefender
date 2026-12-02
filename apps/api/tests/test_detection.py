@@ -139,3 +139,18 @@ def test_claude_engine_missing_verdict_is_an_error():
     with pytest.raises(EngineError) as e:
         ClaudeEngine(client=client).analyze([EngineItem("1", "x")])
     assert e.value.code == "engine_incomplete"
+
+
+def test_nag_keeps_only_profanity_spans(client, auth, fake_engine):
+    r = client.post("/api/v1/detection/analyze", json={"text": "fucking great match yaar"}, headers=auth)
+    body = r.json()
+    assert r.status_code == 200 and body["classification"] == "NAG"
+    # only the swear word survives; the non-profanity span is dropped for NAG
+    assert [(s["text"], s["category"]) for s in body["detected_spans"]] == [("fucking", "profanity")]
+    assert body["recommended_action"] == "NONE"
+
+
+def test_mask_profanity_setting_defaults_on_and_persists(client, auth):
+    assert client.get("/api/v1/settings", headers=auth).json()["mask_profanity"] is True
+    assert client.patch("/api/v1/settings", json={"mask_profanity": False}, headers=auth).json()["mask_profanity"] is False
+    assert client.get("/api/v1/settings", headers=auth).json()["mask_profanity"] is False

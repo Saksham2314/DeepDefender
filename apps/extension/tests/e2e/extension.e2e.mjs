@@ -132,6 +132,21 @@ try {
     await tab.waitForSelector("#late .cdd-oag", { timeout: 15000 });
     assert.equal(await tab.$eval("#late .cdd-oag", (n) => n.textContent), "chutiya");
   });
+  await check("text inside a web component's shadow root is concealed and styled", async () => {
+    await tab.waitForFunction(() => document.querySelector("#sidebar")?.shadowRoot?.querySelector(".cdd-oag"), { timeout: 20000 });
+    await tab.waitForFunction(() => document.querySelector("#sidebar").shadowRoot.querySelector(".cdd-oag").dataset.cddSettled === "true", { timeout: 3000 });
+    const r = await tab.evaluate(() => {
+      const w = document.querySelector("#sidebar").shadowRoot.querySelector(".cdd-oag");
+      return { text: w.textContent, color: getComputedStyle(w).color, chip: !!w.nextElementSibling?.classList.contains("cdd-chip") };
+    });
+    assert.equal(r.text, "chutiya");
+    assert.equal(r.color, "rgba(0, 0, 0, 0)"); // the blackout styles reached the shadow root
+    assert.ok(r.chip, "reveal chip next to the concealed word");
+  });
+  await check("swear word in harmless text is hidden (Hide all swear words, default on)", async () => {
+    await tab.waitForSelector("#swear .cdd-oag", { timeout: 15000 });
+    assert.deepEqual(await tab.$$eval("#swear [data-cdd-wrap]", (ns) => ns.map((n) => [n.textContent, n.dataset.cddWrap])), [["fucking", "NAG"]]);
+  });
   await check("NAG: untouched", async () => {
     assert.equal(await tab.$$eval("#nag [data-cdd-wrap], #nag .cdd-chip", (ns) => ns.length), 0);
   });

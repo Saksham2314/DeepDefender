@@ -16,9 +16,48 @@
   const GLYPHS = "#@!%&*?$";
   const scramble = (n) => Array.from({ length: Math.min(n, 64) }, (_, i) => GLYPHS[(i * 5 + n) % GLYPHS.length]).join("");
   const wrappers = new Set();
+  const chips = new Set();
+
+  /* The page-level stylesheet does not reach into shadow roots, so treated
+   * shadow roots get a copy of it (fetched once from the extension). */
+  let sheet = null;
+  let sheetText = "";
+  const styledRoots = new WeakSet();
+
+  async function prepare() {
+    if (sheet || sheetText) return;
+    try {
+      sheetText = await (await fetch(chrome.runtime.getURL("styles/content.css"))).text();
+      sheet = new CSSStyleSheet();
+      sheet.replaceSync(sheetText);
+    } catch (e) {
+      sheet = null;
+      console.debug("[CDD] treatment styles for shadow roots unavailable:", e);
+    }
+  }
+
+  function styleRoot(node) {
+    const root = node.getRootNode();
+    if (!(root instanceof ShadowRoot) || styledRoots.has(root)) return;
+    styledRoots.add(root);
+    try {
+      if (sheet) {
+        root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+        return;
+      }
+    } catch {
+      /* fall through to a <style> element */
+    }
+    if (sheetText) {
+      const style = document.createElement("style");
+      style.setAttribute("data-cdd-ui", "");
+      style.textContent = sheetText;
+      root.appendChild(style);
+    }
+  }
   const dismissKey = (text) => `cdd:dismissed:${cdd.hash(text)}`;
 
-  let prefs = { mode: "glitch", cag: "translucent", allowReveal: true, rememberDismiss: true, reducedMotion: false };
+  let prefs = { mode: "glitch", cag: "translucent", allowReveal: true, rememberDismiss: true, reducedMotion: false, maskProfanity: true };
   let events = { onConceal: () => {}, onReveal: () => {} };
 
   function configure(settings, handlers) {
@@ -28,6 +67,7 @@
       allowReveal: settings.allow_reveal !== false,
       rememberDismiss: settings.remember_cag_dismissals !== false,
       reducedMotion: !!settings.reduced_motion || cdd.prefersReducedMotion(),
+      maskProfanity: settings.mask_profanity !== false,
     };
     events = { ...events, ...handlers };
   }
@@ -40,9 +80,13 @@
    * @param {import("./shared.js").BatchItemResult} result
    */
   function apply(node, segStart, segText, result) {
-    if (result.classification === "NAG" || !node.isConnected) return 0;
+    if (!node.isConnected) return 0;
+    // NAG text is only touched for plain swear words, and only if the user asked.
+    const swearOnly = result.classification === "NAG";
+    if (swearOnly && !prefs.maskProfanity) return 0;
     if (node.data.slice(segStart, segStart + segText.length) !== segText) return 0; // page changed: stale result
     const ranges = result.detected_spans
+      .filter((s) => !swearOnly || s.category === "profanity")
       .map((s) => ({
         a: segStart + cdd.cpToUtf16(segText, s.start),
         b: segStart + cdd.cpToUtf16(segText, s.end),
@@ -52,10 +96,12 @@
       .sort((x, y) => y.a - x.a); // right-to-left keeps earlier offsets valid
 
     if (ranges.length === 0) {
+      if (swearOnly) return 0;
       // No validated span: never redact the whole sentence. Show an indicator.
       indicateOnly(node, result.classification);
       return 0;
     }
+    styleRoot(node);
     let applied = 0;
     for (const r of ranges) {
       if (r.b > node.data.length) continue;
@@ -76,16 +122,18 @@
   function makeWrapper(cls, text, category) {
     const w = document.createElement("span");
     w.setAttribute("data-cdd-wrap", cls);
-    w.title = cls === "OAG" ? "Concealed by CodeMix DeepDefender (offensive / abusive)" : "CodeMix DeepDefender: contextual / ambiguous";
-    if (cls === "OAG") {
+    w.title = cls === "OAG" ? "Concealed by CodeMix DeepDefender (offensive / abusive)"
+      : cls === "NAG" ? "Swear word hidden by CodeMix DeepDefender (Settings: Hide all swear words)"
+      : "CodeMix DeepDefender: contextual / ambiguous";
+    if (cls === "OAG" || cls === "NAG") {
       w.className = "cdd-oag";
       const mode = prefs.reducedMotion && prefs.mode === "glitch" ? "blackout" : prefs.mode;
       w.dataset.cddMode = mode;
       w.dataset.cddGlyphs = scramble(text.length);
       w.dataset.cddCategory = category;
-      w.setAttribute("aria-label", "Concealed offensive language");
+      w.setAttribute("aria-label", cls === "NAG" ? "Hidden swear word" : "Concealed offensive language");
       if (mode === "glitch") setTimeout(() => (w.dataset.cddSettled = "true"), 480);
-      events.onConceal();
+      if (cls === "OAG") events.onConceal(); // swear words in harmless text are not counted as abuse
       if (prefs.allowReveal) attachChip(w, "oag", "reveal", () => toggleReveal(w));
     } else {
       w.className = "cdd-cag";
@@ -131,6 +179,7 @@
       e.stopPropagation();
       onClick();
     });
+    chips.add(chip);
     queueMicrotask(() => w.after(chip));
     void label;
   }
@@ -138,6 +187,7 @@
   function indicateOnly(node, cls) {
     const host = node.parentElement;
     if (!host || host.querySelector(":scope > .cdd-chip[data-cdd-indicator]")) return;
+    styleRoot(node);
     const chip = document.createElement("span");
     chip.className = "cdd-chip";
     chip.dataset.kind = cls.toLowerCase();
@@ -145,12 +195,15 @@
     chip.setAttribute("data-cdd-indicator", "");
     chip.title = cls === "OAG" ? "CDD flagged this text as offensive, but could not isolate exact words, so nothing was hidden." : "CDD: contextual / ambiguous";
     chip.textContent = cls;
+    chips.add(chip);
     node.after(chip);
   }
 
   /** Remove every treatment and restore the original text nodes. */
   function unwrapAll() {
     document.querySelectorAll(".cdd-chip[data-cdd-ui]").forEach((c) => c.remove());
+    for (const c of chips) c.remove(); // including those inside shadow roots
+    chips.clear();
     for (const w of wrappers) {
       if (!w.isConnected) continue;
       const parent = w.parentNode;
@@ -161,5 +214,5 @@
     wrappers.clear();
   }
 
-  cdd.renderer = { configure, apply, unwrapAll };
+  cdd.renderer = { configure, prepare, apply, unwrapAll };
 })();

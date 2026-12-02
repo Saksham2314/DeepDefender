@@ -51,6 +51,7 @@ export default function SettingsPage() {
           <Panel title="Protection">
             <div className="divide-y divide-line">
               <Toggle checked={d.protection_enabled} onChange={(v) => update({ protection_enabled: v })} label="Protection enabled" description="Master switch for the extension on all devices." />
+              <Toggle checked={d.mask_profanity} onChange={(v) => update({ mask_profanity: v })} label="Hide all swear words" description="Also black out casual swearing that isn't aimed at anyone (like &ldquo;f***ing great&rdquo;). It still counts as harmless in your stats." />
               <Toggle checked={d.allow_reveal} onChange={(v) => update({ allow_reveal: v })} label="Allow reveal" description="Show a reveal control on concealed content." />
               <Toggle checked={d.remember_cag_dismissals} onChange={(v) => update({ remember_cag_dismissals: v })} label="Remember CAG dismissals" description="Dismissed CAG treatments stay dismissed for the browser session." />
               <Toggle checked={d.ocr_enabled} onChange={(v) => update({ ocr_enabled: v })} label="OCR fallback" description="Also read text inside images and canvases, locally in your browser." />
