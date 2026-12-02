@@ -1,7 +1,7 @@
 "use client";
 
-import type { MaskingMode, UserSettings, UserSettingsPatch } from "@cdd/shared-types";
-import { Check, Settings } from "lucide-react";
+import type { EngineInfo, MaskingMode, UserSettings, UserSettingsPatch } from "@cdd/shared-types";
+import { Check, Cpu, Settings } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { MaskedSpan } from "@/components/treatments/Masked";
@@ -11,6 +11,7 @@ import { useApi } from "@/lib/useApi";
 
 export default function SettingsPage() {
   const s = useApi(() => cdd.settings(), []);
+  const engines = useApi(() => cdd.engines(), []);
   const [saving, setSaving] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -59,6 +60,20 @@ export default function SettingsPage() {
               <Toggle checked={d.remember_cag_dismissals} onChange={(v) => update({ remember_cag_dismissals: v })} label="Remember CAG dismissals" description="Dismissed CAG treatments stay dismissed for the browser session." />
               <Toggle checked={d.ocr_enabled} onChange={(v) => update({ ocr_enabled: v })} label="Read text in images" description="Find abusive or swear words inside images (memes, screenshots) as pages load, locally in your browser." />
             </div>
+          </Panel>
+
+          <Panel title="Detection engine" className="xl:col-span-2">
+            <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Detection engine">
+              {(engines.data ?? []).map((e) => (
+                <EngineOption key={e.id} engine={e} selected={d.engine === e.id} onPick={() => update({ engine: e.id })} />
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-mist">
+              Used by the extension on every page and as the default in the laboratory. Claude marks the exact words to hide;
+              the CDD native ensemble classifies whole comments (only listed swear words are hidden word by word); Hybrid lets both
+              vote on every comment and uses Claude&apos;s word marks. The native models run on DeepDefender&apos;s own machine:
+              while it is offline, protection automatically uses Claude.
+            </p>
           </Panel>
 
           <Panel title="OAG concealment style">
@@ -119,5 +134,24 @@ export default function SettingsPage() {
         </div>
       ) : null}
     </>
+  );
+}
+
+function EngineOption({ engine, selected, onPick }: { engine: EngineInfo; selected: boolean; onPick: () => void }) {
+  const usable = engine.status === "active";
+  return (
+    <button
+      role="radio"
+      aria-checked={selected}
+      disabled={!usable && !selected}
+      onClick={onPick}
+      className={`rounded-[4px] border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? "border-cyan/60 bg-pulse/10" : "border-line hover:border-line-strong"}`}
+    >
+      <p className="flex items-center gap-2 text-sm text-ink"><Cpu className="h-3.5 w-3.5 text-cyan" />{engine.name}</p>
+      <p className="mt-1.5 text-xs leading-relaxed text-mist">{engine.description}</p>
+      <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-mist">
+        {usable ? `active · ${engine.model}` : engine.status === "offline" ? "offline right now · Claude is used meanwhile" : engine.status === "unconfigured" ? "not running on this server" : "coming soon"}
+      </p>
+    </button>
   );
 }

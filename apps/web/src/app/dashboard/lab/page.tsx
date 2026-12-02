@@ -1,6 +1,6 @@
 "use client";
 
-import { codePointToUtf16Offset, type DetectionResult, type EngineInfo } from "@cdd/shared-types";
+import { codePointToUtf16Offset, type DetectionResult, type EngineId, type EngineInfo } from "@cdd/shared-types";
 import { Clock, FlaskConical, Hash, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
@@ -22,6 +22,8 @@ const SAMPLES: { label: string; text: string }[] = [
 
 export default function LabPage() {
   const engines = useApi(() => cdd.engines(), []);
+  const prefs = useApi(() => cdd.settings(), []);
+  const [picked, setPicked] = useState<EngineId | null>(null);
   const [text, setText] = useState(SAMPLES[2].text);
   const [submitted, setSubmitted] = useState("");
   const [result, setResult] = useState<DetectionResult | null>(null);
@@ -30,13 +32,15 @@ export default function LabPage() {
   const [replay, setReplay] = useState(0);
 
   const claude = engines.data?.find((e) => e.id === "claude");
+  const engineId: EngineId = picked ?? prefs.data?.engine ?? "claude";
+  const current = engines.data?.find((e) => e.id === engineId);
 
   async function analyze() {
     if (!text.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await cdd.analyze(text);
+      const r = await cdd.analyze(text, engineId);
       setSubmitted(text);
       setResult(r);
       setReplay((n) => n + 1);
@@ -62,7 +66,9 @@ export default function LabPage() {
               <Skeleton className="h-24" />
             ) : (
               <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Detection engine">
-                {(engines.data ?? []).map((e) => <EngineCard key={e.id} engine={e} />)}
+                {(engines.data ?? []).map((e) => (
+                  <EngineCard key={e.id} engine={e} selected={e.id === engineId} onPick={() => setPicked(e.id)} />
+                ))}
               </div>
             )}
             {claude?.status === "unconfigured" && (
@@ -86,7 +92,7 @@ export default function LabPage() {
             />
             <div className="mt-3 flex items-center justify-between">
               <span className="label-mono">{[...text].length} / 5000</span>
-              <Button onClick={analyze} loading={busy} disabled={!text.trim() || claude?.status !== "active"}>
+              <Button onClick={analyze} loading={busy} disabled={!text.trim() || current?.status !== "active"}>
                 <Sparkles className="h-3.5 w-3.5" /> Analyse
               </Button>
             </div>
@@ -112,21 +118,21 @@ export default function LabPage() {
   );
 }
 
-function EngineCard({ engine }: { engine: EngineInfo }) {
+function EngineCard({ engine, selected, onPick }: { engine: EngineInfo; selected: boolean; onPick: () => void }) {
   const usable = engine.status === "active";
-  const selected = engine.id === "claude";
   return (
-    <div
+    <button
       role="radio"
       aria-checked={selected}
-      aria-disabled={!usable}
-      className={`rounded-[4px] border p-3 ${selected ? "border-cyan/60 bg-pulse/10" : "border-line"} ${engine.status === "coming_soon" ? "opacity-55" : ""}`}
+      disabled={!usable}
+      onClick={onPick}
+      className={`rounded-[4px] border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${selected ? "border-cyan/60 bg-pulse/10" : "border-line hover:border-line-strong"}`}
     >
       <p className="text-sm text-ink">{engine.name}</p>
       <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-mist">
-        {engine.status === "active" ? `active · ${engine.model}` : engine.status === "unconfigured" ? "not configured" : "coming soon"}
+        {engine.status === "active" ? `active · ${engine.model}` : engine.status === "offline" ? "offline right now" : engine.status === "unconfigured" ? "not configured" : "coming soon"}
       </p>
-    </div>
+    </button>
   );
 }
 

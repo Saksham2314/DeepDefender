@@ -7,7 +7,7 @@
  */
 
 import type {
-  AnalyticsOverview, BatchAnalyzeResponse, DetectionResult, EngineInfo, ExtensionStatus, Page,
+  AnalyticsOverview, BatchAnalyzeResponse, DetectionResult, EngineId, EngineInfo, ExtensionStatus, Page,
   ProtectionSession, TokenPair, User, UserSettings, UserSettingsPatch, WebsiteStat,
 } from "@cdd/shared-types";
 
@@ -118,8 +118,8 @@ export const cdd = {
   settings: () => api<UserSettings>("/settings"),
   updateSettings: (patch: UserSettingsPatch) => api<UserSettings>("/settings", { method: "PATCH", body: json(patch) }),
   engines: () => api<EngineInfo[]>("/detection/engines"),
-  analyze: (text: string) =>
-    api<DetectionResult>("/detection/analyze", { method: "POST", body: json({ text, engine: "claude", source: "lab" }) }),
+  analyze: (text: string, engine?: EngineId) =>
+    api<DetectionResult>("/detection/analyze", { method: "POST", body: json({ text, engine, source: "lab" }) }),
   analyzeBatch: (items: { id: string; text: string }[]) =>
     api<BatchAnalyzeResponse>("/detection/analyze/batch", { method: "POST", body: json({ items, source: "lab" }) }),
   overview: (days = 14) => api<AnalyticsOverview>(`/analytics/overview?days=${days}`),

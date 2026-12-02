@@ -12,7 +12,7 @@ from app.core.errors import ApiError
 from app.db.models import ExtensionDevice, User, UserSettings
 from app.db.session import get_db
 from app.deps import current_user
-from app.engines.registry import get_engine
+from app.engines.registry import engine_info, user_engine
 from app.schemas.account import (
     DeviceOut, DeviceRegisterRequest, ExtensionStatusOut, SettingsOut, SettingsPatch, UserOut,
 )
@@ -47,8 +47,10 @@ def patch_settings(body: SettingsPatch, user: User = Depends(current_user), db: 
     s = _settings_of(db, user)
     changes = body.model_dump(exclude_unset=True)
     if changes.get("engine") not in (None, "claude"):
-        # Visual/engine preferences never silently change: inactive engines are refused.
-        raise ApiError(409, "engine_not_available", "Only Claude Intelligence is available right now.")
+        # Engine preferences never silently change: engines that are not running are refused.
+        info = engine_info(changes["engine"])
+        if info.status != "active":
+            raise ApiError(409, "engine_not_available", f"{info.name} is not available on this server.")
     for key, value in changes.items():
         if value is not None:
             setattr(s, key, value)
@@ -93,7 +95,7 @@ def extension_status(request: Request, user: User = Depends(current_user), db: S
         if dev and dev.user_id == user.id and dev.revoked_at is None:
             dev.last_seen_at = datetime.now(timezone.utc)
             db.commit()
-    info = get_engine("claude").info()
+    info = engine_info(user_engine(user))
     return ExtensionStatusOut(connected=extension_connected(db, user), devices=_active_devices(db, user),
                               engine=EngineInfoOut(**info.__dict__))
 

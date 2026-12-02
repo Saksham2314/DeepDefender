@@ -213,7 +213,7 @@ const handlers = {
   async "detect:batch"({ items, sessionId, source }, sender) {
     const res = await api("/detection/analyze/batch", {
       method: "POST",
-      body: { items, session_id: sessionId ?? null, source: source ?? "extension_dom", engine: "claude" },
+      body: { items, session_id: sessionId ?? null, source: source ?? "extension_dom" }, // engine: the one chosen in the user's settings
     });
     const t = sender.tab?.id != null ? tabs.get(sender.tab.id) : null;
     if (t) for (const r of res.results) t[r.classification.toLowerCase()]++;

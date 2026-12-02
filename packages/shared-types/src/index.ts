@@ -49,7 +49,7 @@ export type SpanCategory =
 // ---------------------------------------------------------------------------
 
 export type EngineId = "claude" | "cdd_native" | "hybrid";
-export type EngineStatus = "active" | "unconfigured" | "coming_soon";
+export type EngineStatus = "active" | "offline" | "unconfigured" | "coming_soon";
 
 export interface EngineInfo {
   id: EngineId;

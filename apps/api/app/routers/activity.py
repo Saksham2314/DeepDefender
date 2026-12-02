@@ -12,7 +12,7 @@ from app.core.errors import ApiError
 from app.db.models import DailyAnalytics, DetectionEvent, ExtensionDevice, ProtectionSession, User, Website
 from app.db.session import get_db
 from app.deps import current_user
-from app.engines.registry import get_engine
+from app.engines.registry import effective_engine, engine_info, user_engine
 from app.routers.account import extension_connected
 from app.schemas.activity import (
     AnalyticsOverview, ClassCounts, DailyPoint, DetectionEventOut, Page, SessionCreate, SessionDetailOut,
@@ -41,7 +41,7 @@ def create_session(body: SessionCreate, user: User = Depends(current_user), db: 
         dev.last_seen_at = datetime.now(timezone.utc)
         device_id = dev.id
     site = get_or_create_website(db, domain)
-    info = get_engine("claude").info()
+    info = engine_info(effective_engine(user))
     sess = ProtectionSession(user_id=user.id, website_id=site.id, device_id=device_id, engine=info.id, model=info.model)
     db.add(sess)
     daily_row(db, user.id, site.id).sessions += 1
@@ -131,7 +131,7 @@ def overview(days: int = Query(14, ge=1, le=90), user: User = Depends(current_us
         r = by_day.get(d)
         daily.append(DailyPoint(date=d.isoformat(), nag=int(r[1]) if r else 0, cag=int(r[2]) if r else 0,
                                 oag=int(r[3]) if r else 0))
-    info = get_engine("claude").info()
+    info = engine_info(user_engine(user))
     return AnalyticsOverview(
         protected_websites=int(totals[5]), protection_sessions=sessions,
         totals=ClassCounts(nag=int(totals[0]), cag=int(totals[1]), oag=int(totals[2])),

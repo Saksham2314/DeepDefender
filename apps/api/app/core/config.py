@@ -49,6 +49,20 @@ class Settings(BaseSettings):
     # thinking off (cheapest; fine for short classification calls).
     anthropic_thinking: str = Field("default", alias="ANTHROPIC_THINKING")
 
+    # --- CDD native engine (trained XLM-R / IndicBERT / mBERT ensemble) -------
+    # Served by services/native-engine. NATIVE_ENGINE_KEY is shared with it. The
+    # URL is either fixed (NATIVE_ENGINE_URL) or reported by the engine runner
+    # (services/native-engine/run_local.py, POST /native-engine/heartbeat); a
+    # report older than NATIVE_ENGINE_STALE_S means the engine is offline.
+    native_engine_url: str | None = Field(None, alias="NATIVE_ENGINE_URL")
+    native_engine_key: str | None = Field(None, alias="NATIVE_ENGINE_KEY")
+    native_engine_timeout_s: float = Field(20.0, alias="NATIVE_ENGINE_TIMEOUT_S")
+    native_engine_stale_s: int = Field(180, alias="NATIVE_ENGINE_STALE_S")
+    # Hybrid: share of Claude's vote (the ensemble gets the rest). 0.3 was best on
+    # the validation split with claude-haiku-5-5 (test macro-F1: hybrid 0.672,
+    # ensemble 0.653, Claude alone 0.462), see results/hybrid_calibration.json.
+    hybrid_claude_weight: float = Field(0.3, alias="HYBRID_CLAUDE_WEIGHT", ge=0.0, le=1.0)
+
     # --- detection ---------------------------------------------------------
     max_text_chars: int = Field(5000, alias="DETECTION_MAX_TEXT_CHARS")
     max_batch_items: int = Field(40, alias="DETECTION_MAX_BATCH_ITEMS")
@@ -87,6 +101,12 @@ class Settings(BaseSettings):
                 return "postgresql+psycopg://" + v[len(prefix):]
         return v
 
+    @field_validator("native_engine_key", "native_engine_url", mode="after")
+    @classmethod
+    def _strip(cls, v: str | None) -> str | None:
+        # values pasted or piped into a dashboard/CLI often carry a trailing newline
+        return v.strip() if isinstance(v, str) else v
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, v):
@@ -113,6 +133,10 @@ class Settings(BaseSettings):
     @property
     def claude_configured(self) -> bool:
         return bool(self.anthropic_api_key and self.anthropic_api_key.strip())
+
+    @property
+    def native_configured(self) -> bool:
+        return bool(self.native_engine_key and len(self.native_engine_key) >= 24)
 
 
 @lru_cache

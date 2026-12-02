@@ -12,11 +12,14 @@ def test_unconfigured_claude_is_an_honest_503(client, auth):
     assert r.status_code == 503
     assert r.json()["error"]["code"] == "engine_unconfigured"
     engines = client.get("/api/v1/detection/engines", headers=auth).json()
-    assert {e["id"]: e["status"] for e in engines} == {"claude": "unconfigured", "cdd_native": "coming_soon", "hybrid": "coming_soon"}
+    assert {e["id"]: e["status"] for e in engines} == {"claude": "unconfigured", "cdd_native": "unconfigured", "hybrid": "unconfigured"}
 
 
-def test_coming_soon_engines_are_refused(client, auth, fake_engine):
-    r = client.post("/api/v1/detection/analyze", json={"text": "hello", "engine": "cdd_native"}, headers=auth)
+def test_unconfigured_native_engines_are_refused(client, auth, fake_engine):
+    for engine in ("cdd_native", "hybrid"):
+        r = client.post("/api/v1/detection/analyze", json={"text": "hello", "engine": engine}, headers=auth)
+        assert r.status_code == 503 and r.json()["error"]["code"] == "engine_unconfigured"
+    r = client.patch("/api/v1/settings", json={"engine": "cdd_native"}, headers=auth)
     assert r.status_code == 409 and r.json()["error"]["code"] == "engine_not_available"
 
 

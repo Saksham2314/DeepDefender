@@ -1,4 +1,4 @@
-"""Database schema (8 tables). See docs/database-schema.md.
+"""Database schema (9 tables). See docs/database-schema.md.
 
 Privacy: no table stores webpage text. detection_events keeps only
 metadata (classification, counts, lengths, timings).
@@ -180,3 +180,19 @@ class DailyAnalytics(Base):
     oag_count: Mapped[int] = mapped_column(Integer, default=0)
     oag_concealed: Mapped[int] = mapped_column(Integer, default=0)
     cag_revealed: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class NativeEndpoint(Base):
+    """Where the CDD native engine currently answers (one row, id=1).
+
+    The engine runner on the owner's machine opens a tunnel with a changing
+    public URL and reports it here every minute (POST /native-engine/heartbeat,
+    authenticated with NATIVE_ENGINE_KEY). A stale row means the engine is offline.
+    """
+
+    __tablename__ = "native_endpoint"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    url: Mapped[str] = mapped_column(String(300))
+    backend: Mapped[str] = mapped_column(String(40), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

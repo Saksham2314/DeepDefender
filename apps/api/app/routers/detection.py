@@ -12,7 +12,8 @@ from app.db.models import User
 from app.db.session import get_db
 from app.deps import current_user
 from app.engines.base import EngineError
-from app.engines.registry import list_engines
+from app.engines.native import UNAVAILABLE
+from app.engines.registry import effective_engine, list_engines
 from app.schemas.detection import (
     AnalyzeRequest, BatchAnalyzeRequest, BatchAnalyzeResponse, DetectionResult, EngineInfoOut,
 )
@@ -35,7 +36,7 @@ def engines(_: User = Depends(current_user)):
 def analyze(body: AnalyzeRequest, user: User = Depends(current_user), db: Session = Depends(get_db)):
     ratelimit.enforce("detect", user.id, get_settings().rate_limit_detect_per_min)
     try:
-        results, _, _ = svc.analyze(db, user, [("0", body.text)], body.engine, body.source)
+        results, _, _ = svc.analyze(db, user, [("0", body.text)], body.engine or effective_engine(user), body.source)
     except EngineError as exc:
         raise _engine_error(exc) from exc
     data = results[0].model_dump(exclude={"id"})
@@ -46,9 +47,18 @@ def analyze(body: AnalyzeRequest, user: User = Depends(current_user), db: Sessio
 def analyze_batch(body: BatchAnalyzeRequest, user: User = Depends(current_user), db: Session = Depends(get_db)):
     # Cost = number of segments, so batching does not bypass the limit.
     ratelimit.enforce("detect", user.id, get_settings().rate_limit_detect_per_min * 10, cost=len(body.items))
+    engine = body.engine or effective_engine(user)
+    items = [(i.id, i.text) for i in body.items]
     try:
-        results, model, ms = svc.analyze(db, user, [(i.id, i.text) for i in body.items], body.engine,
-                                         body.source, body.session_id)
+        try:
+            results, model, ms = svc.analyze(db, user, items, engine, body.source, body.session_id)
+        except EngineError as exc:
+            # The user's own choice (not an explicit request) is unreachable right now:
+            # protect with Claude instead of failing the page.
+            if body.engine or engine == "claude" or exc.code not in UNAVAILABLE:
+                raise
+            engine = "claude"
+            results, model, ms = svc.analyze(db, user, items, engine, body.source, body.session_id)
     except EngineError as exc:
         raise _engine_error(exc) from exc
-    return BatchAnalyzeResponse(engine=body.engine, model=model, results=results, processing_time_ms=ms)
+    return BatchAnalyzeResponse(engine=engine, model=model, results=results, processing_time_ms=ms)

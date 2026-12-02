@@ -37,7 +37,7 @@ class DetectionResult(BaseModel):
 
 class AnalyzeRequest(BaseModel):
     text: str = Field(..., min_length=1)
-    engine: EngineId = "claude"
+    engine: EngineId | None = None  # None = the engine chosen in the user's settings
     source: DetectionSource = "lab"
 
 
@@ -48,7 +48,7 @@ class BatchItem(BaseModel):
 
 class BatchAnalyzeRequest(BaseModel):
     items: list[BatchItem] = Field(..., min_length=1)
-    engine: EngineId = "claude"
+    engine: EngineId | None = None  # None = the engine chosen in the user's settings
     source: DetectionSource = "extension_dom"
     session_id: str | None = None
 
@@ -67,6 +67,6 @@ class BatchAnalyzeResponse(BaseModel):
 class EngineInfoOut(BaseModel):
     id: EngineId
     name: str
-    status: Literal["active", "unconfigured", "coming_soon"]
+    status: Literal["active", "offline", "unconfigured", "coming_soon"]
     description: str
     model: str | None = None

@@ -232,7 +232,7 @@ export function LandingPage() {
             <Step n="03" icon={<Fingerprint className="h-4 w-4" />} title="Validate" body="Every flagged span is located in the original text. Nothing is guessed." />
             <Step n="04" icon={<Activity className="h-4 w-4" />} title="Render" body="The treatment you chose is applied to the exact words, then logged as counts only." />
           </ol>
-          <p className="reveal label-mono mt-8">CDD native engine · in training · coming soon</p>
+          <p className="reveal label-mono mt-8">Plus DeepDefender&apos;s own trained ensemble · XLM-R · IndicBERT · mBERT · native &amp; hybrid modes</p>
         </section>
 
         {/* 04 CLASSES -------------------------------------------------------- */}
@@ -306,7 +306,7 @@ export function LandingPage() {
       <footer className="relative z-10 border-t border-line px-6 py-10 sm:px-10 lg:px-16">
         <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
           <Logo />
-          <p className="label-mono">Detection powered by Anthropic Claude · CDD native engine coming soon</p>
+          <p className="label-mono">Detection by Anthropic Claude and the CDD native ensemble</p>
         </div>
       </footer>
     </div>

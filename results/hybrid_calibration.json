@@ -1,0 +1,183 @@
+{
+ "created_at": "2026-12-02T11:04:32.623174+00:00",
+ "claude_model": "claude-haiku-5-5 (production API)",
+ "ensemble": "XLM-R fp32 + IndicBERT v2 fp32 + mBERT uint8 + stacking (services/native-engine bundle)",
+ "method": "300 random comments each from data/splits validation (weight tuning) and test (held out); scored against dataset labels. hybrid p = w*p_claude + (1-w)*p_ensemble, p_claude = confidence on Claude's class, rest split evenly.",
+ "chosen_weight": 0.3,
+ "splits": {
+  "validation": {
+   "n": 300,
+   "claude": {
+    "macro_f1": 0.4427,
+    "accuracy": 0.44,
+    "confusion_rows_true_NAG_CAG_OAG": [
+     [
+      47,
+      6,
+      0
+     ],
+     [
+      73,
+      39,
+      13
+     ],
+     [
+      40,
+      36,
+      46
+     ]
+    ]
+   },
+   "ensemble": {
+    "macro_f1": 0.6137,
+    "accuracy": 0.62,
+    "confusion_rows_true_NAG_CAG_OAG": [
+     [
+      26,
+      24,
+      3
+     ],
+     [
+      9,
+      83,
+      33
+     ],
+     [
+      1,
+      44,
+      77
+     ]
+    ]
+   },
+   "hybrid_w0.3": {
+    "macro_f1": 0.6389,
+    "accuracy": 0.63,
+    "confusion_rows_true_NAG_CAG_OAG": [
+     [
+      36,
+      14,
+      3
+     ],
+     [
+      14,
+      79,
+      32
+     ],
+     [
+      4,
+      44,
+      74
+     ]
+    ]
+   },
+   "hybrid_w0.5": {
+    "macro_f1": 0.4534,
+    "accuracy": 0.4533,
+    "confusion_rows_true_NAG_CAG_OAG": [
+     [
+      48,
+      5,
+      0
+     ],
+     [
+      71,
+      35,
+      19
+     ],
+     [
+      39,
+      30,
+      53
+     ]
+    ]
+   }
+  },
+  "test": {
+   "n": 300,
+   "claude": {
+    "macro_f1": 0.4621,
+    "accuracy": 0.46,
+    "confusion_rows_true_NAG_CAG_OAG": [
+     [
+      40,
+      3,
+      3
+     ],
+     [
+      78,
+      42,
+      14
+     ],
+     [
+      33,
+      31,
+      56
+     ]
+    ]
+   },
+   "ensemble": {
+    "macro_f1": 0.6529,
+    "accuracy": 0.6667,
+    "confusion_rows_true_NAG_CAG_OAG": [
+     [
+      28,
+      13,
+      5
+     ],
+     [
+      13,
+      95,
+      26
+     ],
+     [
+      6,
+      37,
+      77
+     ]
+    ]
+   },
+   "hybrid_w0.3": {
+    "macro_f1": 0.6717,
+    "accuracy": 0.69,
+    "confusion_rows_true_NAG_CAG_OAG": [
+     [
+      32,
+      9,
+      5
+     ],
+     [
+      18,
+      94,
+      22
+     ],
+     [
+      12,
+      27,
+      81
+     ]
+    ]
+   },
+   "hybrid_w0.5": {
+    "macro_f1": 0.5106,
+    "accuracy": 0.5133,
+    "confusion_rows_true_NAG_CAG_OAG": [
+     [
+      41,
+      2,
+      3
+     ],
+     [
+      73,
+      45,
+      16
+     ],
+     [
+      31,
+      21,
+      68
+     ]
+    ]
+   }
+  }
+ }
+}

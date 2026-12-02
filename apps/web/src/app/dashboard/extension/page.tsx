@@ -27,7 +27,7 @@ export default function ExtensionPage() {
                 <p className="font-display text-xl">{s.connected ? "Connected" : "Not connected"}</p>
                 <p className="mt-1 text-sm text-mist">
                   {s.connected ? "A device reported in within the last 10 minutes." : "No device has checked in recently."} Engine:{" "}
-                  <span className="text-ink">{s.engine.name}</span> ({s.engine.status === "active" ? "active" : "not configured"}).
+                  <span className="text-ink">{s.engine.name}</span> ({s.engine.status === "active" ? "active" : s.engine.status === "offline" ? "offline right now, Claude is used meanwhile" : "not configured"}).
                 </p>
               </div>
             </div>

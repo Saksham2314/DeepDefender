@@ -55,7 +55,7 @@ export default function OverviewPage() {
           <Stat
             label="Current engine"
             value={<span className="text-xl">{o.current_engine.name}</span>}
-            hint={o.current_engine.status === "active" ? `Active · ${o.current_engine.model}` : "Not configured on the server"}
+            hint={o.current_engine.status === "active" ? `Active · ${o.current_engine.model}` : o.current_engine.status === "offline" ? "Offline right now · Claude is protecting you meanwhile" : "Not configured on the server"}
             tone={o.current_engine.status === "active" ? "cyan" : "warn"}
           />
           <Stat

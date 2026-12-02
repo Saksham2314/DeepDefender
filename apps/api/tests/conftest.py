@@ -12,6 +12,8 @@ os.environ["DATABASE_URL"] = os.environ.get("CDD_TEST_DATABASE_URL") or f"sqlite
 os.environ["CDD_ENV"] = "test"
 os.environ["CDD_ENV_FILE"] = ""  # never read apps/api/.env (real secrets) in tests
 os.environ.pop("ANTHROPIC_API_KEY", None)
+os.environ.pop("NATIVE_ENGINE_URL", None)
+os.environ.pop("NATIVE_ENGINE_KEY", None)
 os.environ.pop("REDIS_URL", None)
 os.environ["RATE_LIMIT_AUTH_PER_MIN"] = "1000"
 os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-1234"
@@ -64,7 +66,8 @@ def _fresh_db():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     cache.reset_for_tests()
-    registry.set_engine("claude", None)
+    for engine_id in registry.ENGINE_IDS:
+        registry.set_engine(engine_id, None)
     yield
 
 

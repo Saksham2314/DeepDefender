@@ -14,8 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.cache import backend_name
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
-from app.engines.registry import get_engine
-from app.routers import account, activity, auth, detection
+from app.engines.registry import engine_info, get_engine
+from app.routers import account, activity, auth, detection, native_engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -50,7 +50,7 @@ async def _request_id(request: Request, call_next):
 install_error_handlers(app)
 
 for r in (auth.router, account.users, account.settings_router, account.extension, detection.router,
-          activity.protection, activity.history, activity.analytics):
+          activity.protection, activity.history, activity.analytics, native_engine.router):
     app.include_router(r)
 
 
@@ -61,6 +61,7 @@ def health():
         "status": "ok",
         "version": app.version,
         "engine": {"id": engine.id, "status": engine.status, "model": engine.model},
+        "native_engine": engine_info("cdd_native").status,
         "cache_backend": backend_name(),
         "database": "sqlite" if settings.is_sqlite else "postgresql",
     }

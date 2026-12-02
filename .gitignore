@@ -72,3 +72,5 @@ apps/extension/dist-e2e/
 
 # extension zip served by the website (built by `npm run package:extension`)
 apps/web/public/downloads/
+services/native-engine/bundle/
+services/native-engine/.engine_key
