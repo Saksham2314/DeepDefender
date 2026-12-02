@@ -128,6 +128,10 @@ try {
     await tab.waitForSelector("#cag .cdd-cag", { timeout: 10000 });
     assert.equal(await tab.$eval("#cag .cdd-cag", (n) => n.textContent), "nobel prize de do");
   });
+  await check("text hidden at first, revealed later without DOM changes, is still protected", async () => {
+    await tab.waitForSelector("#late .cdd-oag", { timeout: 15000 });
+    assert.equal(await tab.$eval("#late .cdd-oag", (n) => n.textContent), "chutiya");
+  });
   await check("NAG: untouched", async () => {
     assert.equal(await tab.$$eval("#nag [data-cdd-wrap], #nag .cdd-chip", (ns) => ns.length), 0);
   });

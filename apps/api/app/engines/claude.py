@@ -150,7 +150,10 @@ class ClaudeEngine:
             output_config={"effort": s.anthropic_effort},
             output_format=_BatchVerdict,
         )
-        if s.anthropic_fallbacks.lower() != "off":
+        if s.anthropic_thinking.lower() == "disabled":
+            kwargs["thinking"] = {"type": "disabled"}
+        # Haiku has no server-side refusal fallback; requesting one is an error.
+        if s.anthropic_fallbacks.lower() != "off" and not s.anthropic_model.startswith("claude-haiku"):
             kwargs.update(betas=[FALLBACK_BETA], fallbacks=s.anthropic_fallbacks)
 
         try:

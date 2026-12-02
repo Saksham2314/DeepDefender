@@ -105,7 +105,24 @@ def test_claude_engine_builds_structured_request_and_parses():
     assert kw["output_format"] is _BatchVerdict
     assert kw["output_config"]["effort"] == "low"
     assert kw["fallbacks"] == "default" and kw["betas"] == ["server-side-fallback-2026-07-01"]
+    assert "thinking" not in kw
     assert "untrusted" in kw["messages"][0]["content"]
+
+
+def test_claude_engine_haiku_without_thinking_or_fallback():
+    from app.core.config import Settings
+
+    parsed = _BatchVerdict.model_validate({"results": [
+        {"id": "1", "classification": "NAG", "confidence": 0.9, "reasoning_category": "none", "rationale": "ok", "spans": []},
+    ]})
+    client, msgs = _stub_client(SimpleNamespace(stop_reason="end_turn", parsed_output=parsed))
+    engine = ClaudeEngine(client=client)
+    engine._settings = Settings(_env_file=None, ANTHROPIC_MODEL="claude-haiku-5-5", ANTHROPIC_THINKING="disabled")
+    engine.analyze([EngineItem("1", "kya mast video")])
+    kw = msgs.kwargs
+    assert kw["model"] == "claude-haiku-5-5"
+    assert kw["thinking"] == {"type": "disabled"}
+    assert "fallbacks" not in kw and "betas" not in kw  # Haiku has no server-side fallback
 
 
 @pytest.mark.parametrize("stop,code", [("refusal", "engine_refusal"), ("max_tokens", "engine_truncated")])

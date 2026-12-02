@@ -64,8 +64,15 @@
     const batch = [];
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const p = node.parentElement;
-      if (excluded(p) || hiddenByStyle(p)) {
+      if (excluded(p)) {
         segments.set(node, []);
+        continue;
+      }
+      if (hiddenByStyle(p)) {
+        // Often only hidden for now: sites like Reddit hide content until
+        // their web components load, then reveal it without touching the
+        // text. Check again later instead of skipping it for good.
+        defer(p);
         continue;
       }
       if (!visibleNow && !inViewport(p)) {
@@ -80,6 +87,49 @@
       batch.push(node);
     }
     if (batch.length) onVisible(batch);
+  }
+
+  /* Hidden text, re-checked with backoff (about 25 s in total), and again
+   * whenever the user scrolls. */
+  const deferred = new Map(); // element -> attempts
+  const RETRY_DELAYS = [700, 1500, 3000, 6000, 12000];
+  let retryTimer = 0;
+
+  function defer(el) {
+    if (!deferred.has(el)) deferred.set(el, 0);
+    scheduleRetry();
+  }
+
+  function scheduleRetry() {
+    if (retryTimer || deferred.size === 0) return;
+    const next = Math.min(...deferred.values());
+    if (next >= RETRY_DELAYS.length) return; // remaining ones wait for a scroll
+    retryTimer = setTimeout(() => retryDeferred(false), RETRY_DELAYS[next]);
+  }
+
+  function retryDeferred(all) {
+    clearTimeout(retryTimer);
+    retryTimer = 0;
+    const els = [];
+    for (const [el, n] of deferred) {
+      if (!el.isConnected) deferred.delete(el);
+      else if (all || n < RETRY_DELAYS.length) {
+        deferred.set(el, all ? 0 : n + 1);
+        els.push(el);
+      }
+    }
+    for (const el of els) {
+      if (hiddenByStyle(el)) continue;
+      deferred.delete(el);
+      collectWithin(el);
+    }
+    scheduleRetry();
+  }
+
+  let scrollTimer = 0;
+  function onScroll() {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => deferred.size && retryDeferred(true), 800);
   }
 
   function inViewport(el) {
@@ -116,12 +166,17 @@
       }
     });
     mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    addEventListener("scroll", onScroll, { passive: true });
   }
 
   function stop() {
     mo?.disconnect();
     io.disconnect();
     clearTimeout(timer);
+    clearTimeout(retryTimer);
+    clearTimeout(scrollTimer);
+    removeEventListener("scroll", onScroll);
+    deferred.clear();
   }
 
   cdd.extractor = { start, stop, segmentsOf: (node) => segments.get(node) ?? [], excluded };

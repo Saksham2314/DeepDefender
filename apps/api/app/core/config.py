@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # "default" = server-side refusal fallback chosen by Anthropic; "off" disables.
     anthropic_fallbacks: str = Field("default", alias="ANTHROPIC_FALLBACKS")
     anthropic_timeout_s: float = Field(45.0, alias="ANTHROPIC_TIMEOUT_S")
+    # "default" leaves the model's thinking setting alone; "disabled" turns
+    # thinking off (cheapest; fine for short classification calls).
+    anthropic_thinking: str = Field("default", alias="ANTHROPIC_THINKING")
 
     # --- detection ---------------------------------------------------------
     max_text_chars: int = Field(5000, alias="DETECTION_MAX_TEXT_CHARS")

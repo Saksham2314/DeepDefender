@@ -25,6 +25,9 @@
 
     <img id="meme" width="520" height="140" alt="meme" />
     <div id="feed"></div>
+    <!-- Present from the start but hidden until the page "upgrades" it (as Reddit does
+         with its web components): only its style changes, never its text. -->
+    <div class="c" id="late" style="visibility: hidden">Upgraded later: tu bada chutiya nikla</div>
     <div style="height: 1400px"></div>
 
     <script>
@@ -44,6 +47,8 @@
       setTimeout(() => {
         document.getElementById("feed").innerHTML = '<p class="c" id="dyn">Late comment: madarchod log yahan bhi aa gaye</p>';
       }, 2500);
+
+      setTimeout(() => (document.getElementById("late").style.visibility = "visible"), 3000);
     </script>
   </body>
 </html>
