@@ -51,6 +51,15 @@ async function render() {
   } catch {
     $("site-name").textContent = "—";
   }
+  // Showcase state lives in the page itself.
+  let sc = null;
+  try {
+    sc = tab?.id != null ? await chrome.tabs.sendMessage(tab.id, { type: "showcase:get" }) : null;
+  } catch {
+    sc = null; // no CDD on this tab (e.g. chrome:// pages)
+  }
+  $("t-showcase").checked = !!sc?.on;
+  $("t-showcase").disabled = !sc?.active;
   const stats = tab ? (await send({ type: "tab:stats", tabId: tab.id })).stats : null;
   $("c-oag").textContent = stats?.oag ?? 0;
   $("c-concealed").textContent = stats?.concealed ?? 0;
@@ -81,7 +90,20 @@ async function update(patch) {
   if (!res.ok) showError($("app-error"), res.error);
 }
 
-$("t-protection").addEventListener("change", (e) => update({ protection_enabled: e.target.checked }));
+$("t-protection").addEventListener("change", async (e) => {
+  await update({ protection_enabled: e.target.checked });
+  await render(); // e.g. the showcase switch only applies while protection is on
+});
+
+$("t-showcase").addEventListener("change", async (e) => {
+  const tab = await activeTab();
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: "showcase:set", on: e.target.checked });
+  } catch {
+    e.target.checked = false;
+    showError($("app-error"), { message: "CDD is not running on this tab." });
+  }
+});
 
 $("t-ocr").addEventListener("change", (e) => update({ ocr_enabled: e.target.checked }));
 $("t-swear").addEventListener("change", (e) => update({ mask_profanity: e.target.checked }));

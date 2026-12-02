@@ -24,6 +24,8 @@ export default function SettingsPage() {
     setError(null);
     try {
       s.setData(await cdd.updateSettings(patch));
+      // Let the CDD extension (if installed) apply this to open tabs right away.
+      window.dispatchEvent(new CustomEvent("cdd:settings-updated"));
       setSaved(true);
       window.setTimeout(() => setSaved(false), 1600);
     } catch (e) {

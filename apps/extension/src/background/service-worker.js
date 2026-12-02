@@ -56,6 +56,24 @@ async function heartbeat() {
   return api("/extension/status").catch(() => null);
 }
 
+const CDD_SITES = ["codemix-deepdefender.vercel.app"];
+async function isCddSite(host) {
+  const { webBase } = await chrome.storage.local.get("webBase");
+  let custom = null;
+  try {
+    custom = webBase ? new URL(webBase).hostname : null;
+  } catch {
+    custom = null;
+  }
+  return CDD_SITES.includes(host) || host === custom;
+}
+
+/** Tell every open tab (e.g. protection switched off -> restore the page at once). */
+async function broadcast(settings) {
+  const all = await chrome.tabs.query({});
+  await Promise.all(all.map((t) => chrome.tabs.sendMessage(t.id, { type: "settings:changed", settings }).catch(() => {})));
+}
+
 async function refreshSettings() {
   const settings = await api("/settings");
   await chrome.storage.session.set({ settings, settingsAt: Date.now() });
@@ -66,11 +84,19 @@ async function refreshSettings() {
 /* A small snapshot that content scripts read at document_start, before any
  * network round trip, to decide whether to hide the page until it is checked. */
 async function cacheShield(settings) {
+  const { webBase } = await chrome.storage.local.get("webBase");
+  let custom = [];
+  try {
+    custom = webBase ? [new URL(webBase).hostname] : [];
+  } catch {
+    custom = [];
+  }
   await chrome.storage.local.set({
     cddShield: settings
       ? {
           on: !!settings.protection_enabled,
-          excluded: settings.excluded_domains || [],
+          // excluded sites + the CDD website itself (never veiled)
+          excluded: [...(settings.excluded_domains || []), ...CDD_SITES, ...custom],
           guardian: !!settings.guardian_enabled && !settings.reduced_motion,
         }
       : { on: false },
@@ -126,6 +152,7 @@ const handlers = {
   async "auth:logout"() {
     await logout();
     await cacheShield(null);
+    await broadcast({ protection_enabled: false }); // signed out: every page goes back to normal
     return {};
   },
   async "status:get"() {
@@ -139,8 +166,18 @@ const handlers = {
     const settings = await api("/settings", { method: "PATCH", body: patch });
     await chrome.storage.session.set({ settings, settingsAt: Date.now() });
     await cacheShield(settings);
-    // Tell open tabs (e.g. protection switched off -> unwrap).
-    for (const tabId of tabs.keys()) chrome.tabs.sendMessage(tabId, { type: "settings:changed", settings }).catch(() => {});
+    await broadcast(settings);
+    return { settings };
+  },
+
+  // Content scripts ask for this when their tab comes into view (settings may
+  // have been changed on the website). Fresh within 10 s; changes go to every tab.
+  async "settings:sync"({ force }) {
+    if (!(await signedIn())) return { settings: null };
+    const { settings: before, settingsAt } = await chrome.storage.session.get(["settings", "settingsAt"]);
+    if (!force && before && Date.now() - (settingsAt ?? 0) < 10_000) return { settings: before };
+    const settings = await refreshSettings();
+    if (before && JSON.stringify(before) !== JSON.stringify(settings)) await broadcast(settings);
     return { settings };
   },
   async "config:apiBase"({ apiBase }) {
@@ -157,6 +194,8 @@ const handlers = {
     if (!(await signedIn())) return { active: false, reason: "signed_out" };
     const host = hostOf(url);
     if (!host) return { active: false, reason: "unsupported_url" };
+    // The CDD website itself (Lab, dashboard) shows flagged text on purpose.
+    if (await isCddSite(host)) return { active: false, reason: "cdd_site" };
     const settings = await getSettings();
     if (!settings.protection_enabled) return { active: false, reason: "disabled", settings };
     if ((settings.excluded_domains || []).includes(host)) return { active: false, reason: "excluded", settings };

@@ -152,7 +152,28 @@
       });
     }
     wrappers.add(w);
+    if (showcase) showcaseOn(w);
     return w;
+  }
+
+  /* Showcase: everything concealed on the page is shown as-is (e.g. for a demo),
+   * without switching protection off; switching it back restores each word's
+   * previous state. */
+  let showcase = false;
+  function showcaseOn(w) {
+    if (w.dataset.cddShowcase) return;
+    w.dataset.cddShowcase = w.dataset.cddRevealed === "true" ? "was-revealed" : "1";
+    w.dataset.cddRevealed = "true";
+  }
+  function showcaseOff(w) {
+    const prev = w.dataset.cddShowcase;
+    if (!prev) return;
+    delete w.dataset.cddShowcase;
+    if (prev !== "was-revealed") delete w.dataset.cddRevealed;
+  }
+  function setShowcase(on) {
+    showcase = !!on;
+    for (const w of wrappers) if (w.isConnected) (showcase ? showcaseOn : showcaseOff)(w);
   }
 
   function toggleReveal(w) {
@@ -204,15 +225,21 @@
     document.querySelectorAll(".cdd-chip[data-cdd-ui]").forEach((c) => c.remove());
     for (const c of chips) c.remove(); // including those inside shadow roots
     chips.clear();
+    const parents = new Set();
     for (const w of wrappers) {
       if (!w.isConnected) continue;
       const parent = w.parentNode;
       while (w.firstChild) parent.insertBefore(w.firstChild, w);
       w.remove();
+      parents.add(parent);
+    }
+    for (const parent of parents) {
       parent.normalize();
+      // The restored text is page text again: let a later scan see it.
+      for (const n of parent.childNodes) if (n.nodeType === 3) cdd.owned.delete(n);
     }
     wrappers.clear();
   }
 
-  cdd.renderer = { configure, prepare, apply, unwrapAll };
+  cdd.renderer = { configure, prepare, apply, unwrapAll, setShowcase };
 })();

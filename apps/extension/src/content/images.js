@@ -21,7 +21,7 @@
   const PER_REQUEST = 4;
   const MAX_IN_FLIGHT = 3;
   const BLUR = "blur(28px) saturate(0.6)";
-  const state = new WeakMap(); // img -> {url, status: "pending"|"safe"|"explicit"|"fallback"|"skipped"}
+  let state = new WeakMap(); // img -> {url, status: "pending"|"safe"|"explicit"|"fallback"|"skipped"}
   const blurred = new Set();
   let queue = new Map();
   let seq = 0;
@@ -144,6 +144,7 @@
         stop();
         return;
       }
+      if (!active) return; // protection was switched off while this was running
       const byId = new Map((res.ok ? res.results : []).map((r) => [r.id, r]));
       await Promise.all(
         batch.map(async ([id, { el }]) => {
@@ -156,7 +157,7 @@
           else setStatus(el, "safe");
           if (state.get(el)?.status !== "explicit" && r.lines?.length) {
             const ctx = hooks.ctx();
-            if (ctx) await cdd.ocr.applyLines(el, r.lines, ctx, "image");
+            if (ctx && active) await cdd.ocr.applyLines(el, r.lines, ctx, "image");
           }
           cdd.pending.resolveEl(el);
         }),
@@ -176,6 +177,7 @@
 
   /** Apply an 18+ verdict to an image or canvas (also used by the screenshot fallback). */
   function decide(el, scores) {
+    if (!active) return;
     if (cdd.isExplicit(scores)) {
       setStatus(el, "explicit");
       blur(el);
@@ -184,8 +186,31 @@
     }
   }
 
+  let showcase = false;
+  const showcaseHidden = new Set(); // explicit images shown because of showcase
+
+  /** Showcase: show explicit images as-is; switching it off blurs them again. */
+  function setShowcase(on) {
+    showcase = !!on;
+    if (showcase) {
+      for (const el of [...blurred]) {
+        unblur(el);
+        el.setAttribute("data-cdd-img", "showcase");
+        showcaseHidden.add(el);
+      }
+    } else {
+      for (const el of showcaseHidden) if (el.isConnected) blur(el);
+      showcaseHidden.clear();
+    }
+  }
+
   function blur(el) {
     if (blurred.has(el)) return;
+    if (showcase) {
+      el.setAttribute("data-cdd-img", "showcase");
+      showcaseHidden.add(el);
+      return;
+    }
     blurred.add(el);
     el.setAttribute("data-cdd-img", "explicit");
     el.dataset.cddPrevFilter = el.style.getPropertyValue("filter");
@@ -239,7 +264,10 @@
       unblur(el);
       el.removeAttribute("data-cdd-img");
     }
+    for (const el of showcaseHidden) el.removeAttribute("data-cdd-img");
+    showcaseHidden.clear();
+    state = new WeakMap(); // a restart re-checks every image
   }
 
-  cdd.images = { start, stop, found, decide, statusOf, get active() { return active; } };
+  cdd.images = { start, stop, found, decide, statusOf, setShowcase, get active() { return active; } };
 })();

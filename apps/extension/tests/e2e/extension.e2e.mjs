@@ -297,6 +297,82 @@ try {
   });
   if (shotsDir) await tab.screenshot({ path: join(shotsDir, "ext_ocr.png") });
 
+  // ---- showcase + protection off/on (through the real popup and messages) ----
+  const tabId = await sw.evaluate(async () => (await chrome.tabs.query({ url: "http://127.0.0.1:8099/*" }))[0]?.id);
+  const pageState = () =>
+    tab.evaluate(() => {
+      const sidebar = document.querySelector("#sidebar")?.shadowRoot;
+      return {
+        wraps: document.querySelectorAll("[data-cdd-wrap]").length + (sidebar?.querySelectorAll("[data-cdd-wrap]").length ?? 0),
+        revealed: [...document.querySelectorAll("span[data-cdd-wrap].cdd-oag")].filter((w) => w.dataset.cddRevealed === "true").length,
+        concealed: [...document.querySelectorAll("span[data-cdd-wrap].cdd-oag")].filter((w) => w.dataset.cddRevealed !== "true").length,
+        imgCovers: [...document.querySelectorAll("div.cdd-oag[data-cdd-ui]")].filter((n) => n.style.visibility !== "hidden").length,
+        pending: [...document.querySelectorAll(".cdd-pending")].filter((n) => n.style.display !== "none").length,
+        adultFilter: getComputedStyle(document.querySelector("#adult")).filter,
+        oagText: document.querySelector("#oag").textContent.replace(/CDD/g, ""),
+        chips: document.querySelectorAll(".cdd-chip").length,
+        veil: document.documentElement.hasAttribute("data-cdd-veil"),
+        guardian: !!document.querySelector("[data-cdd-guardian]"),
+      };
+    });
+
+  await check("showcase reveals every concealed word and image (protection stays on)", async () => {
+    await tab.evaluate(() => {
+      document.querySelector("#adult").scrollIntoView({ block: "center" });
+    });
+    // re-blur #adult (an earlier check revealed it by clicking)
+    const r = await sw.evaluate((id) => chrome.tabs.sendMessage(id, { type: "showcase:set", on: true }), tabId);
+    assert.equal(r.on, true);
+    await sleep(200);
+    const st = await pageState();
+    assert.equal(st.concealed, 0, "no word still concealed");
+    assert.ok(st.revealed >= 3, `revealed=${st.revealed}`);
+    assert.equal(st.imgCovers, 0, "covers over words in images hidden");
+    assert.equal(st.adultFilter, "none");
+  });
+  await check("showcase off conceals them again", async () => {
+    await sw.evaluate((id) => chrome.tabs.sendMessage(id, { type: "showcase:set", on: false }), tabId);
+    await sleep(200);
+    const st = await pageState();
+    assert.ok(st.concealed >= 3, `concealed=${st.concealed}`);
+    assert.ok(st.imgCovers >= 2, `imgCovers=${st.imgCovers}`);
+  });
+
+  const setProtection = async (on) => {
+    const pop = await browser.newPage();
+    await pop.goto(`chrome-extension://${extId}/popup/popup.html`);
+    await pop.waitForSelector("#app:not([hidden])", { timeout: 15000 });
+    const cur = await pop.$eval("#t-protection", (n) => n.checked);
+    if (cur !== on) await pop.click("#t-protection");
+    await sleep(400);
+    await pop.close();
+    await tab.bringToFront();
+  };
+  const original = "Abe chup kar, tu ekdum chutiya hai aur tera dost bhi.";
+
+  await check("protection off: the page is back to normal at once (no covers, no black boxes, no blur)", async () => {
+    await setProtection(false);
+    await tab.waitForFunction(() => !document.querySelector("[data-cdd-wrap]"), { timeout: 5000 });
+    const st = await pageState();
+    assert.deepEqual(
+      { wraps: st.wraps, imgCovers: st.imgCovers, pending: st.pending, chips: st.chips, adult: st.adultFilter, veil: st.veil, guardian: st.guardian, text: st.oagText },
+      { wraps: 0, imgCovers: 0, pending: 0, chips: 0, adult: "none", veil: false, guardian: false, text: original },
+    );
+  });
+  await check("still normal a few seconds later (late results are not applied)", async () => {
+    await tab.evaluate(() => scrollBy(0, 400));
+    await sleep(3000);
+    const st = await pageState();
+    assert.deepEqual({ wraps: st.wraps, imgCovers: st.imgCovers, pending: st.pending }, { wraps: 0, imgCovers: 0, pending: 0 });
+    await tab.evaluate(() => scrollTo(0, 0));
+  });
+  await check("protection on again: the page is protected again without a reload", async () => {
+    await setProtection(true);
+    await tab.waitForSelector("#oag .cdd-oag", { timeout: 20000 });
+    assert.equal(await tab.$eval("#oag .cdd-oag", (n) => n.textContent), "chutiya");
+    await tab.waitForFunction(() => document.querySelector("#sidebar")?.shadowRoot?.querySelector(".cdd-oag"), { timeout: 20000 });
+  });
+
   await sleep(6000); // let the 5s counter report flush
   await check("server recorded the session with real counts (no page text)", async () => {
     const hist = await (await fetch(`${API}/api/v1/history`, { headers: auth })).json();

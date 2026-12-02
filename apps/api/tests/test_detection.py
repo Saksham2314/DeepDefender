@@ -29,11 +29,12 @@ def test_oag_spans_are_validated_against_input(client, auth, fake_engine):
     assert body["recommended_action"] == "GLITCH_BLACKOUT"
     assert body["engine"] == "claude" and body["model"] == "fake-model"
     spans = body["detected_spans"]
-    # The hallucinated quote "not-in-text" was dropped; only the real one stays.
-    assert len(spans) == 1
+    # The hallucinated quote "not-in-text" was dropped; the model's real span stays,
+    # and the safety-net list adds the second (upper-case) occurrence it missed.
+    assert [x["text"] for x in spans] == ["chutiya", "CHUTIYA"]
     s = spans[0]
     assert list(text)[s["start"]:s["end"]] == list("chutiya")
-    assert s["text"] == "chutiya"
+    assert all(list(text)[x["start"]:x["end"]] == list(x["text"]) for x in spans)
 
 
 def test_cag_devanagari_offsets_are_code_points(client, auth, fake_engine):
@@ -160,3 +161,31 @@ def test_image_settings_default_on(client, auth):
     s = client.get("/api/v1/settings", headers=auth).json()
     assert s["ocr_enabled"] is True and s["block_explicit_images"] is True
     assert client.patch("/api/v1/settings", json={"block_explicit_images": False}, headers=auth).json()["block_explicit_images"] is False
+
+
+def test_lexicon_safety_net_marks_swear_words_the_model_missed(client, auth, fake_engine):
+    # The stub engine returns NAG with no profanity span for this text.
+    r = client.post("/api/v1/detection/analyze", json={"text": "Bhai ye movie bc ekdum bakwas hai, shitty acting"}, headers=auth)
+    body = r.json()
+    assert body["classification"] == "NAG"  # the class is never changed by the list
+    assert [(s["text"], s["category"]) for s in body["detected_spans"]] == [("bc", "profanity"), ("shitty", "profanity")]
+
+
+def test_lexicon_does_not_duplicate_model_spans(client, auth, fake_engine):
+    r = client.post("/api/v1/detection/analyze", json={"text": "tu chutiya hai"}, headers=auth)
+    spans = r.json()["detected_spans"]
+    assert [s["text"] for s in spans] == ["chutiya"]
+
+
+def test_lexicon_word_boundaries():
+    from app.services.lexicon import lexicon_matches
+
+    def words(t):
+        return [t[s:e] for s, e in lexicon_matches(t)]
+
+    assert words("Fucking great, I love all you fuckers") == ["Fucking", "fuckers"]
+    assert words("what the f*ck, sh*t happens") == ["f*ck", "sh*t"]
+    assert words("तू बहुत बड़ा चूतिया है") == ["चूतिया"]
+    for clean in ["300 BC to 200 AD", "cocktail", "Scunthorpe", "class", "passion", "chod do yaar",
+                  "mera kutta cute hai", "Shitake mushrooms", "the MC was great", "bitcoin", "analysis"]:
+        assert words(clean) == [], clean

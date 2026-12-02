@@ -20,7 +20,9 @@
   const MIN_W = 120;
   const MIN_H = 48;
   const PER_PASS = 6;
-  const done = new WeakSet();
+  let done = new WeakSet();
+  let enabled = true;
+  let showcase = false;
   const emptyTries = new WeakMap(); // el -> passes that found no text (it may not have been painted yet)
   const overlays = []; // {el, box, space: "image"|"element", node}
   let layer = null;
@@ -150,6 +152,7 @@
   }
 
   function drawOverlay(el, box, cls, prefs, space) {
+    if (!enabled) return;
     const node = document.createElement("div");
     node.setAttribute("data-cdd-ui", "");
     node.style.cssText = "position:absolute;pointer-events:auto;border-radius:2px;";
@@ -165,6 +168,7 @@
     }
     if (prefs.allowReveal) node.addEventListener("click", () => (node.style.visibility = node.style.visibility === "hidden" ? "" : "hidden"));
     else node.style.pointerEvents = "none";
+    if (showcase) node.style.visibility = "hidden";
     ensureLayer().appendChild(node);
     overlays.push({ el, box, space, node });
   }
@@ -178,6 +182,7 @@
    * @returns {Promise<{ok:boolean, concealed:number}>}
    */
   async function applyLines(el, lines, ctx, space) {
+    if (!enabled) return { ok: true, concealed: 0 };
     const items = [];
     const refs = new Map();
     lines.forEach((line, i) => {
@@ -252,9 +257,23 @@
     return { status: "done", concealed, remaining: more || retry };
   }
 
+  /** Remove every cover drawn over images and stop drawing new ones (protection off). */
   function clear() {
+    enabled = false;
     overlays.splice(0).forEach((o) => o.node.remove());
+    done = new WeakSet();
   }
 
-  cdd.ocr = { scan, applyLines, clear, boxForSpan, pictureRect };
+  /** Protection (re)started. */
+  function enable() {
+    enabled = true;
+  }
+
+  /** Showcase: hide the covers over words in images; switching it off shows them again. */
+  function setShowcase(on) {
+    showcase = !!on;
+    for (const o of overlays) o.node.style.visibility = showcase ? "hidden" : "";
+  }
+
+  cdd.ocr = { scan, applyLines, clear, enable, setShowcase, boxForSpan, pictureRect };
 })();

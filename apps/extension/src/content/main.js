@@ -94,6 +94,7 @@
       items: batch.map(({ key, w }) => ({ id: key, text: w.text })),
     });
     inFlight--;
+    if (!active) return; // protection was switched off meanwhile: leave the page as it is
     if (res.ok) {
       const byId = new Map(res.results.map((r) => [r.id, r]));
       const work = [];
@@ -232,6 +233,7 @@
     // 1) Session + treatment styles, while the page is still parsing.
     const [init] = await Promise.all([cdd.sendMessage({ type: "content:init", url: location.href }), cdd.renderer.prepare()]);
     if (!init.ok || !init.active) {
+      if (init.settings) settings = init.settings;
       veil(false);
       cdd.guardian.hide();
       return;
@@ -251,11 +253,7 @@
     // 2) Queue everything on screen; covers go up for whatever is still waiting.
     await domReady();
     if (!active) return veil(false);
-    cdd.images.start(settings, { onFallback: () => scheduleOcr(300), ctx: imageCtx });
-    cdd.extractor.start(enqueue);
-    document.addEventListener("load", (e) => e.target?.tagName === "IMG" && cdd.images.found(e.target), true);
-    addEventListener("scroll", () => scheduleOcr(700), { passive: true });
-    addEventListener("load", () => scheduleOcr(300), { once: true });
+    beginScanning();
 
     // 3) Covers are drawn on the next frame: lift the veil together with them.
     await frame();
@@ -279,16 +277,39 @@
       scheduleOcr(50); // screenshot fallback only after the guardian is gone
     });
 
-    setInterval(() => void report(), 5000);
-    addEventListener("pagehide", () => void report(true));
+    if (!reporting) {
+      reporting = true;
+      setInterval(() => void report(), 5000);
+      addEventListener("pagehide", () => void report(true));
+    }
   }
 
+  let reporting = false;
   let releaseGuardian = () => {};
+  let wired = false;
 
+  function beginScanning() {
+    cdd.ocr.enable();
+    cdd.images.start(settings, { onFallback: () => scheduleOcr(300), ctx: imageCtx });
+    cdd.extractor.start(enqueue);
+    if (showcase) applyShowcase(true);
+    if (wired) return; // page-level listeners only once, also across off/on
+    wired = true;
+    document.addEventListener("load", (e) => active && e.target?.tagName === "IMG" && cdd.images.found(e.target), true);
+    addEventListener("scroll", () => active && scheduleOcr(700), { passive: true });
+    addEventListener("load", () => scheduleOcr(300), { once: true });
+  }
+
+  /** Protection switched off: put the page back exactly as it was, right away. */
   function stopProtection() {
     active = false;
     clearTimeout(ocrTimer);
+    clearTimeout(flushTimer);
+    flushTimer = 0;
+    for (const [, w] of waiting) release(w.targets);
+    waiting.clear();
     veil(false);
+    releaseGuardian();
     cdd.guardian.hide();
     cdd.extractor.stop();
     cdd.images.stop();
@@ -297,12 +318,66 @@
     cdd.ocr.clear();
   }
 
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg?.type !== "settings:changed") return;
-    settings = msg.settings;
+  /** Protection switched back on (no reload needed). */
+  async function resumeProtection() {
+    if (active) return;
+    if (!sessionId) return startProtection(); // the page was opened while protection was off
+    active = true;
+    cdd.renderer.configure(settings, {
+      onConceal: () => delta.oag_concealed++,
+      onReveal: () => delta.cag_revealed++,
+    });
+    await domReady();
+    if (active) beginScanning();
+  }
+
+  function onSettings(next) {
+    if (!next) return;
+    const was = settings?.protection_enabled;
+    settings = next;
     cdd.renderer.configure(settings, {});
-    if (!settings.protection_enabled && active) stopProtection();
+    const host = location.hostname;
+    const on = !!next.protection_enabled && !(next.excluded_domains || []).includes(host);
+    if (!on && active) stopProtection();
+    else if (on && !active && (was === false || sessionId || started)) void resumeProtection();
+  }
+
+  // ---- showcase: reveal everything on this page (for demos) -----------------
+  let showcase = false;
+  function applyShowcase(on) {
+    showcase = !!on;
+    cdd.renderer.setShowcase(showcase);
+    cdd.images.setShowcase(showcase);
+    cdd.ocr.setShowcase(showcase);
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === "settings:changed") {
+      onSettings(msg.settings);
+      return;
+    }
+    if (msg?.type === "showcase:set") {
+      applyShowcase(msg.on);
+      sendResponse({ ok: true, on: showcase, active });
+      return;
+    }
+    if (msg?.type === "showcase:get") {
+      sendResponse({ ok: true, on: showcase, active });
+    }
   });
 
-  void startProtection();
+  // Settings can also change on the website (Dashboard -> Settings): re-check
+  // whenever the tab comes back into view, and every 20 s while it is visible.
+  async function syncSettings(force = false) {
+    if (document.visibilityState !== "visible") return;
+    const res = await cdd.sendMessage({ type: "settings:sync", force });
+    if (res.ok && res.settings) onSettings(res.settings);
+  }
+  document.addEventListener("visibilitychange", () => void syncSettings());
+  // The CDD website announces settings changes made on its Settings page.
+  addEventListener("cdd:settings-updated", () => void cdd.sendMessage({ type: "settings:sync", force: true }));
+  setInterval(() => void syncSettings(), 20000);
+
+  let started = false;
+  void startProtection().finally(() => (started = true));
 })();

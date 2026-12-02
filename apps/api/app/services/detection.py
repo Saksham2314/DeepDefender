@@ -17,10 +17,12 @@ from app.engines.base import EngineItem, RawSpan, RawVerdict
 from app.engines.registry import get_engine
 from app.schemas.detection import DEFAULT_ACTION, BatchItemResult
 from app.services.activity import daily_row, get_user_session
+from app.schemas.detection import DetectedSpan
+from app.services.lexicon import lexicon_matches
 from app.services.spans import clamp01, resolve_spans
 
 # Bump when the moderation prompt/policy changes so cached verdicts expire.
-POLICY_VERSION = "2026-12-02.2"
+POLICY_VERSION = "2026-12-02.3"
 
 
 def _cache_key(engine_id: str, model: str | None, text: str) -> str:
@@ -86,7 +88,7 @@ def analyze(
         # NAG keeps only plain swear words (the extension may black those out
         # when the user asks for it); everything else about it stays harmless.
         raw = v.spans if v.classification != "NAG" else [sp for sp in v.spans if sp.category == "profanity"]
-        spans = resolve_spans(text, raw)
+        spans = _with_lexicon(text, resolve_spans(text, raw))
         results.append(BatchItemResult(
             id=item_id,
             request_id=str(uuid.uuid4()),
@@ -103,6 +105,16 @@ def analyze(
 
     _record(db, user, results, items, source, session, info.model)
     return results, info.model, total_ms
+
+
+def _with_lexicon(text: str, spans: list[DetectedSpan]) -> list[DetectedSpan]:
+    """Add unambiguous swear words the model did not mark (never changes the class)."""
+    extra = [
+        DetectedSpan(start=s, end=e, text=text[s:e], category="profanity", confidence=0.99)
+        for s, e in lexicon_matches(text)
+        if not any(s < sp.end and sp.start < e for sp in spans)
+    ]
+    return sorted(spans + extra, key=lambda sp: sp.start) if extra else spans
 
 
 def _record(db, user, results, items, source, session, model) -> None:

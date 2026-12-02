@@ -39,8 +39,8 @@
   const notLaidOut = (el) => getComputedStyle(el).display === "none";
 
   /** node -> [{key, start, text}] (UTF-16 start offsets within node.data) */
-  const segments = new WeakMap();
-  const seenParents = new WeakSet();
+  let segments = new WeakMap();
+  let seenParents = new WeakSet();
   let onVisible = () => {};
 
   /* Elements waiting for the scan-ahead observer, with their document-Y when
@@ -63,7 +63,7 @@
 
   /* Open shadow roots (web components, e.g. Reddit's sidebars) are walked and
    * observed like the document. */
-  const shadowRoots = new WeakSet();
+  let shadowRoots = new WeakSet();
 
   function attachShadowRoot(sr) {
     if (shadowRoots.has(sr) || excluded(sr.host)) return;
@@ -274,6 +274,13 @@
     removeEventListener("scroll", catchUp, { capture: true });
     ahead.clear();
     deferred.clear();
+    pending = new Set();
+    // Forget what was scanned: if protection is switched back on, the restored
+    // page is scanned again from scratch.
+    segments = new WeakMap();
+    seenParents = new WeakSet();
+    shadowRoots = new WeakSet();
+    mo = null;
   }
 
   cdd.extractor = { start, stop, segmentsOf: (node) => segments.get(node) ?? [], excluded };
