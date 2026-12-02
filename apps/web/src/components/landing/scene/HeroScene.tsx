@@ -21,19 +21,26 @@ const BUDGET: Record<DeviceTier, { dust: number; nodes: number; frags: number; d
 function CameraRig({ animate }: { animate: boolean }) {
   const { camera, size } = useThree();
   const portrait = size.width < size.height;
+  const fov = (camera as THREE.PerspectiveCamera).fov ?? 42;
+  const halfTan = Math.tan(THREE.MathUtils.degToRad(fov / 2));
   useFrame((_, dt) => {
     const ch = sceneState.chapter;
-    const baseZ = (portrait ? 13 : 9.5) - (ch === 2 ? 1.4 : ch === 3 ? 0.6 : 0);
-    // Desktop: the shield sits right of the hero copy, centre stage for the
-    // protection chapter, then steps aside for content-heavy chapters.
-    const sideX = ch === 0 || ch === 1 || ch === 3 ? -5.4 : ch >= 4 ? 2.6 : 0;
-    const baseX = portrait ? 0 : sideX;
-    const px = animate ? sceneState.pointer.x * 0.8 : 0;
-    const py = animate ? sceneState.pointer.y * 0.45 : 0;
+    // Hero / chapter 1: beside the copy. Chapter 2 (protection layer): centre stage,
+    // closer. Content-heavy chapters after that: further back, on the right, so the
+    // copy and panels on the left always stay clear.
+    const baseZ = (portrait ? 13 : 9.5) + (ch === 2 ? -1.4 : ch === 3 ? 1.2 : ch >= 4 ? 3.2 : 0);
+    // Where the shield sits on screen (NDC x, -1 left .. 1 right).
+    const ndc = portrait ? 0 : ch === 0 ? 0.56 : ch === 1 ? 0.5 : ch === 2 ? 0 : ch === 3 ? 0.66 : ch === 7 ? 0.8 : 0.7;
+    // Camera looks straight ahead, so a sideways shift moves the shield by exactly ndc.
+    const halfWidth = halfTan * camera.position.z * (size.width / size.height);
+    const baseX = -ndc * halfWidth;
+    const px = animate ? sceneState.pointer.x * 0.6 : 0;
+    const py = animate ? sceneState.pointer.y * 0.4 : 0;
     camera.position.x = damp(camera.position.x, baseX + px, 2.2, dt);
     camera.position.y = damp(camera.position.y, 0.4 + py, 2.2, dt);
     camera.position.z = damp(camera.position.z, baseZ, 1.6, dt);
-    camera.lookAt(portrait ? 0 : sideX * 0.2, 0, 0);
+    // look slightly behind the pointer offset: a touch of parallax rotation
+    camera.lookAt(camera.position.x - px * 0.35, 0, 0);
   });
   return null;
 }

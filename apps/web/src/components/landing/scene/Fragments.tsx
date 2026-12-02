@@ -101,11 +101,12 @@ export function Fragments({ count = 26, animate }: { count?: number; animate: bo
     order.current = damp(order.current, target, 1.6, dt);
     const o = order.current;
     // content-heavy chapters: fragments recede so the copy stays readable
-    quietRef.current = damp(quietRef.current, ch >= 4 ? 0.35 : 1, 2, dt);
+    quietRef.current = damp(quietRef.current, ch >= 4 ? 0.35 : ch === 0 ? 0.7 : 1, 2, dt);
     const quiet = quietRef.current;
     // Chapters with left-aligned copy on wide screens: keep the text column clear.
     const portrait = state.size.width <= state.size.height;
-    const leftCopy = (ch === 0 || ch === 1 || ch === 3 || ch === 5) && !portrait;
+    const centreCopy = (ch === 2 || ch === 7) && !portrait;
+    const leftCopy = !centreCopy && !portrait;
     frags.forEach((f, i) => {
       const s = refs.current[i];
       if (!s) return;
@@ -122,7 +123,10 @@ export function Fragments({ count = 26, animate }: { count?: number; animate: bo
       let clear = portrait ? 0.3 : 1; // portrait: copy covers the scene, keep fragments faint
       if (leftCopy) {
         _ndc.copy(s.position).project(state.camera);
-        clear = smoothstep(-0.15, 0.25, _ndc.x); // fade out behind the copy (left ~55%)
+        clear = smoothstep(0.1, 0.38, _ndc.x); // fade out behind the copy (left ~58%)
+      } else if (centreCopy) {
+        _ndc.copy(s.position).project(state.camera);
+        clear = smoothstep(0.5, 0.8, Math.abs(_ndc.x)); // keep the centred copy column clear
       }
       if (f.aggressive && f.redTex) {
         const neutralized = o > 0.6;

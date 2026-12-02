@@ -120,29 +120,35 @@ export function LandingPage() {
 
       <main className="relative z-10">
         {/* HERO ---------------------------------------------------------------- */}
-        <section data-chapter="0" className="relative flex min-h-[100svh] items-center px-6 pt-24 sm:px-10 lg:px-16">
-          <div className="pointer-events-none absolute inset-x-6 top-24 hidden justify-between sm:flex lg:inset-x-16">
-            <span className="label-mono hero-fade">sys / protection layer · online</span>
+        <section data-chapter="0" className="relative flex min-h-[100svh] flex-col px-6 pb-8 pt-24 sm:px-10 lg:px-16">
+          <div className="pointer-events-none hidden justify-between pt-4 sm:flex">
+            <span className="label-mono hero-fade flex items-center gap-2">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-safe opacity-60 motion-reduce:animate-none" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-safe" />
+              </span>
+              sys / protection layer · online
+            </span>
             <span className="label-mono hero-fade">engine · claude intelligence</span>
           </div>
-          <div className="max-w-4xl">
-            <p className="label-mono hero-fade mb-6 text-cyan">CodeMix DeepDefender</p>
-            <h1 className="font-display text-[clamp(2.4rem,6.4vw,5.6rem)] font-semibold leading-[0.98] tracking-[-0.035em]">
+          <div className="my-auto max-w-[min(56rem,58vw)] py-12 max-lg:max-w-4xl [@media(max-height:760px)]:py-6">
+            <p className="label-mono hero-fade mb-6 text-cyan [@media(max-height:760px)]:hidden">CodeMix DeepDefender</p>
+            <h1 className="font-display text-[clamp(2.4rem,min(5.6vw,9vh),5.2rem)] font-semibold leading-[0.98] tracking-[-0.035em] [text-shadow:0_2px_30px_rgba(8,11,18,0.7)]">
               <span className="block overflow-hidden"><span className="hero-line block">The internet is unfiltered,</span></span>
               <span className="block overflow-hidden"><span className="hero-line block text-mist">but your experience</span></span>
               <span className="block overflow-hidden"><span className="hero-line block">doesn&apos;t have to be.</span></span>
             </h1>
-            <p className="hero-fade mt-8 max-w-xl text-[17px] leading-relaxed text-mist">
+            <p className="hero-fade mt-8 max-w-xl text-[17px] leading-relaxed text-mist [@media(max-height:760px)]:mt-5">
               An intelligent AI-powered protection layer that understands harmful language, detects contextual abuse,
               and gives you control over your digital experience.
             </p>
-            <div className="hero-fade mt-10 flex flex-wrap gap-4">
+            <div className="hero-fade mt-10 flex flex-wrap gap-4 [@media(max-height:760px)]:mt-7">
               <CtaPrimary href="/dashboard">ENTER COMMAND CENTER</CtaPrimary>
               <CtaGhost href="#protection">EXPLORE PROTECTION</CtaGhost>
             </div>
           </div>
-          <div className="pointer-events-none absolute inset-x-6 bottom-8 flex items-end justify-between lg:inset-x-16">
-            <div className="hero-fade hidden gap-8 sm:flex">
+          <div className="pointer-events-none flex items-end justify-between border-t border-line/60 pt-5">
+            <div className="hero-fade hidden gap-10 sm:flex">
               <Meta k="classes" v="NAG · CAG · OAG" />
               <Meta k="language" v="Hindi-English code-mixed" />
               <Meta k="principle" v="Protect, don't silence" />
@@ -286,7 +292,7 @@ export function LandingPage() {
         {/* 07 FINAL CTA ------------------------------------------------------ */}
         <section data-chapter="7" className="relative flex min-h-[100svh] flex-col items-center justify-center px-6 py-32 text-center">
           <Guardian still className="reveal w-44 sm:w-52" />
-          <h2 className="reveal mt-10 max-w-4xl font-display text-[clamp(2rem,5vw,4.2rem)] font-semibold leading-[1.02] tracking-[-0.03em]">
+          <h2 className="reveal mt-10 max-w-4xl text-balance font-display [text-shadow:0_2px_28px_rgba(8,11,18,0.95)] text-[clamp(2rem,5vw,4.2rem)] font-semibold leading-[1.02] tracking-[-0.03em]">
             {TAGLINE}
           </h2>
           <p className="reveal mt-6 font-mono text-[12px] tracking-[0.24em] text-mist">PROTECT THE USER · NOT SILENCE THE INTERNET</p>
@@ -360,7 +366,7 @@ function Step({ n, icon, title, body }: { n: string; icon: React.ReactNode; titl
 function CommandPreview() {
   const bars = [4, 7, 5, 9, 6, 11, 8, 13, 9, 12, 10, 14];
   return (
-    <div className="reveal mt-14 max-w-5xl overflow-hidden rounded-md border border-line-strong bg-deep/90">
+    <div className="reveal mt-14 max-w-5xl overflow-hidden rounded-md border border-line-strong bg-deep/90 backdrop-blur-md">
       <div className="flex items-center justify-between border-b border-line px-5 py-3">
         <span className="label-mono">command center / overview</span>
         <span className="rounded-[3px] border border-warn/50 px-2 py-0.5 font-mono text-[10px] tracking-widest text-warn">ILLUSTRATIVE PREVIEW · NOT REAL DATA</span>

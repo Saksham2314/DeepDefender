@@ -59,9 +59,11 @@ body {
 
 /* Hairline panel: the product's one container style (no heavy glass) */
 .panel {
-  background: linear-gradient(180deg, rgb(23 32 51 / 0.72), rgb(17 24 39 / 0.72));
+  background: linear-gradient(180deg, rgb(23 32 51 / 0.84), rgb(17 24 39 / 0.84));
   border: 1px solid var(--cdd-line-subtle);
   border-radius: 6px;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 /* Film grain overlay for the cinematic sections */

@@ -11,7 +11,7 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
         <Link href="/" aria-label="Home"><Logo /></Link>
         <div className="mx-auto w-full max-w-sm">
           <Guardian still className="mx-auto w-64" />
-          <p className="mt-8 text-center font-display text-2xl font-medium leading-snug text-ink/90">“{TAGLINE}”</p>
+          <p className="mt-8 text-balance text-center font-display text-2xl font-medium leading-snug text-ink/90">“{TAGLINE}”</p>
         </div>
         <p className="label-mono">Protect the user · not silence the internet</p>
       </aside>
