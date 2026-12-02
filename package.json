@@ -16,7 +16,8 @@
     "test:extension": "npm test --workspace apps/extension",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test:api": "node scripts/api.mjs -m pytest -q",
-    "eval:claude": "node scripts/api.mjs scripts/eval_claude.py"
+    "eval:claude": "node scripts/api.mjs scripts/eval_claude.py",
+    "package:extension": "npm run build:extension && node scripts/package-extension.mjs"
   },
   "engines": {
     "node": ">=20"

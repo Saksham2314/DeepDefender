@@ -20,6 +20,7 @@ npm run dev                        # migrates, then runs API :8080 + web :3000
 * The API's build step (`apps/api/vercel_build.py`) runs `alembic upgrade head` against Neon's direct endpoint (`DATABASE_URL_UNPOOLED`, set by the Neon integration) before every deploy.
 * API production variables: `CDD_ENV=production`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `COOKIE_SECURE=true`, `TRUST_PROXY_HEADERS=true`, `CORS_ORIGINS`, `WEB_BASE_URL`, plus the Neon integration's `DATABASE_URL*`. In production the API refuses to start without a real `JWT_SECRET` or with SQLite.
 * Redeploy: `cd apps/api && npx vercel deploy --prod` (API) and `npx vercel deploy --prod` from the repo root (web).
+* The extension download is served by the website itself (`/download`, file `/downloads/cdd-extension.zip`). Run `npm run package:extension` before deploying the web app after any extension change; the zip is a build output (git-ignored) uploaded with the deploy. GitHub releases remain the backup download.
 
 ## Database: Neon (serverless PostgreSQL)
 

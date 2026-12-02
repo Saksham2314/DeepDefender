@@ -292,7 +292,7 @@ export function LandingPage() {
           <p className="reveal mt-6 font-mono text-[12px] tracking-[0.24em] text-mist">PROTECT THE USER · NOT SILENCE THE INTERNET</p>
           <div className="reveal mt-10 flex flex-wrap justify-center gap-4">
             <CtaPrimary href="/register">CREATE YOUR ACCOUNT</CtaPrimary>
-            <CtaGhost href="/dashboard">ENTER COMMAND CENTER</CtaGhost>
+            <CtaGhost href="/download">GET THE EXTENSION</CtaGhost>
           </div>
         </section>
       </main>
@@ -314,6 +314,7 @@ function Nav() {
         <Link href="/" aria-label="CodeMix DeepDefender home"><Logo /></Link>
         <div className="flex items-center gap-6">
           <a href="#protection" className="hidden font-mono text-[11px] tracking-[0.2em] text-mist hover:text-ink md:inline">PROTECTION</a>
+          <Link href="/download" className="hidden whitespace-nowrap font-mono text-[11px] tracking-[0.2em] text-mist hover:text-ink md:inline">GET THE EXTENSION</Link>
           <Link href="/login" className="hidden whitespace-nowrap font-mono text-[11px] tracking-[0.2em] text-mist hover:text-ink sm:inline">SIGN IN</Link>
           <Link href="/dashboard" className="whitespace-nowrap rounded-[4px] border border-line-strong px-3 py-2 font-mono text-[10px] tracking-[0.18em] text-ink hover:border-cyan sm:px-3.5 sm:text-[11px] sm:tracking-[0.2em]">
             COMMAND CENTER
