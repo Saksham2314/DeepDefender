@@ -19,10 +19,10 @@
   if (cdd.started || window.top !== window) return;
   cdd.started = true;
 
-  const MAX_ITEMS = 40; // the API's batch limit
+  const MAX_ITEMS = 12; // small batches come back sooner (the API allows 40)
   const MAX_CHARS = 9000;
   const FLUSH_MS = 20;
-  const MAX_IN_FLIGHT = 4;
+  const MAX_IN_FLIGHT = 8;
   const VEIL = "data-cdd-veil";
   const SAFETY_MS = 15000;
 
@@ -58,6 +58,7 @@
           applyMany([{ node, start: seg.start, text: seg.text, result: known }]);
           continue;
         }
+        if (!seg.text.trim()) continue; // never send an empty segment (the API rejects the whole batch)
         const w = waiting.get(seg.key) ?? { text: seg.text, targets: [] };
         w.targets.push({ node, start: seg.start, text: seg.text });
         waiting.set(seg.key, w);

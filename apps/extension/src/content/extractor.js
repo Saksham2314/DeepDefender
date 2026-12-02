@@ -116,7 +116,9 @@
         }
         continue;
       }
-      const segs = cdd.chunk(node.data).map((c) => ({ key: cdd.hash(c.text), start: c.start, text: c.text }));
+      const segs = cdd.chunk(node.data)
+        .filter((c) => cdd.isMeaningful(c.text)) // a long text can end in a whitespace-only piece
+        .map((c) => ({ key: cdd.hash(c.text), start: c.start, text: c.text }));
       segments.set(node, segs);
       batch.push(node);
     }

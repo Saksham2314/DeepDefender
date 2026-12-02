@@ -189,3 +189,22 @@ def test_lexicon_word_boundaries():
     for clean in ["300 BC to 200 AD", "cocktail", "Scunthorpe", "class", "passion", "chod do yaar",
                   "mera kutta cute hai", "Shitake mushrooms", "the MC was great", "bitcoin", "analysis"]:
         assert words(clean) == [], clean
+
+
+def test_claude_engine_asks_again_for_skipped_segments():
+    def verdict(i):
+        return {"id": i, "classification": "NAG", "confidence": 0.9, "reasoning_category": "none", "rationale": "ok", "spans": []}
+
+    replies = [_BatchVerdict.model_validate({"results": [verdict("1")]}),  # skipped "2"
+               _BatchVerdict.model_validate({"results": [verdict("2")]})]
+    asked = []
+
+    class _Seq:
+        def parse(self, **kwargs):
+            asked.append(kwargs["messages"][0]["content"])
+            return SimpleNamespace(stop_reason="end_turn", parsed_output=replies[len(asked) - 1])
+
+    client = SimpleNamespace(beta=SimpleNamespace(messages=_Seq()))
+    out = ClaudeEngine(client=client).analyze([EngineItem("1", "kya mast video"), EngineItem("2", "accha hai")])
+    assert [v.id for v in out] == ["1", "2"]
+    assert len(asked) == 2 and "accha hai" in asked[1] and "kya mast video" not in asked[1]

@@ -140,6 +140,15 @@ class ClaudeEngine:
     def analyze(self, items: list[EngineItem]) -> list[RawVerdict]:
         if not items:
             return []
+        by_id = {v.id: v for v in self._ask(items).results}
+        missing = [it for it in items if it.id not in by_id]
+        if missing:
+            # The model occasionally skips one segment of a batch: ask again for just those.
+            logger.warning("Claude skipped %d of %d segments; asking again", len(missing), len(items))
+            by_id.update({v.id: v for v in self._ask(missing).results if v.id not in by_id})
+        return _to_raw(by_id, items)
+
+    def _ask(self, items: list[EngineItem]) -> _BatchVerdict:
         s = self._settings
         client = self._get_client()
         kwargs = dict(
@@ -192,11 +201,10 @@ class ClaudeEngine:
         except ValidationError as exc:
             raise EngineError(502, "engine_invalid_output", "Claude returned output that did not match the schema.") from exc
 
-        return _to_raw(batch, items)
+        return batch
 
 
-def _to_raw(batch: _BatchVerdict, items: list[EngineItem]) -> list[RawVerdict]:
-    by_id = {v.id: v for v in batch.results}
+def _to_raw(by_id: dict, items: list[EngineItem]) -> list[RawVerdict]:
     out: list[RawVerdict] = []
     for it in items:
         v = by_id.get(it.id)

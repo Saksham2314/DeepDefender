@@ -71,3 +71,10 @@ test("18+ image decision from local classifier scores", () => {
   assert.equal(cdd.isExplicit({ sexy: 0.6, neutral: 0.4 }), false); // e.g. swimwear: not confident enough
   assert.equal(cdd.isExplicit({ sexy: 0.8, neutral: 0.2 }), true);
 });
+
+test("chunks with no real text are dropped before sending", () => {
+  const text = "word ".repeat(300) + " ".repeat(700);
+  const chunks = cdd.chunk(text, 1200).filter((c) => cdd.isMeaningful(c.text));
+  assert.ok(chunks.length >= 1);
+  assert.ok(chunks.every((c) => c.text.trim().length > 0));
+});
